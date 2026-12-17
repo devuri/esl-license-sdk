@@ -4,7 +4,24 @@ Licensing and automatic updates for WordPress plugins sold through an [Easy Soft
 
 ## Add it to your plugin
 
-**1. Copy** the SDK's `lib/esl` folder into your plugin.
+**1. Add the SDK** to your plugin's `composer.json` as a development dependency, with a sync script:
+
+```json
+{
+    "name": "acme/chirp",
+    "require-dev": { "devuri/esl-license-sdk": "^1.0" },
+    "scripts": { "sdk:sync": "esl-sdk install lib/esl" }
+}
+```
+
+Then run:
+
+```bash
+composer update devuri/esl-license-sdk
+composer sdk:sync
+```
+
+`sdk:sync` copies the SDK into your plugin's `lib/esl` folder and gives that copy your plugin's own namespace (from `name`), so it never clashes with another plugin's copy. Commit `lib/esl` and ship it with your plugin. Composer is only used while you develop: your plugin loads `lib/esl` itself and doesn't need `vendor/` for the SDK.
 
 **2. Add your store** to the plugin header:
 
@@ -61,25 +78,8 @@ The plugin name and text domain come from the plugin header.
 
 ## Updating the SDK
 
-Replace `lib/esl` with the folder from the new release. Your code doesn't change.
-
-Several plugins on one site can each bundle their own copy, including different versions.
-
-## Using Composer (optional)
-
-If you'd rather fetch SDK updates with Composer, add this to your plugin's `composer.json`:
-
-```json
-{
-    "require-dev": { "devuri/esl-license-sdk": "^1.0" },
-    "scripts": { "sdk:sync": "esl-sdk install lib/esl" }
-}
-```
-
-To update: `composer update devuri/esl-license-sdk && composer sdk:sync`. This copies the new version into `lib/esl`; your plugin still loads it from there. You don't need to ship `vendor/` for the SDK.
+Run the same two commands again, then release your plugin. Your code doesn't change.
 
 ## Requirements
 
-PHP 8.1+, WordPress 5.8+ and an ESL store.
-
-How it works inside, tests and releases: [MAINTAINING.md](MAINTAINING.md).
+PHP 8.1+, WordPress 5.8+ and an ESL store. Composer, during development only.
