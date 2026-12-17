@@ -1,0 +1,177 @@
+#!/usr/bin/env php
+<?php
+
+/*
+ * Copies the canonical, self-contained ESL SDK (lib/esl) into a plugin's
+ * library directory and gives the copy the plugin's own namespace. Plugins load
+ * that copy through its init.php; nothing is loaded from Composer's vendor
+ * directory or autoloader.
+ *
+ *     php esl-sdk install <directory> [--namespace=Vendor\Plugin\EslSdk]
+ *
+ * Without --namespace, the namespace comes from the "name" in the plugin's
+ * composer.json (run from the plugin root): "acme/chirp" →
+ * Acme\Chirp\EslSdk_<hash>, where <hash> is the first 12 hex digits of the
+ * SHA-256 of the package name. The readable part is lossy (PHP namespaces are
+ * case-insensitive and "chirp-pro", "chirp_pro" and "chirppro" read alike); the
+ * hash keeps every package name's namespace distinct.
+ *
+ * Run it directly from a downloaded release, or optionally through an explicit
+ * Composer maintenance script in the plugin, run after updating the SDK during
+ * development (`composer update devuri/license-sdk && composer sdk:sync`):
+ *
+ *     "scripts": {
+ *         "sdk:sync": "esl-sdk install lib/esl"
+ *     }
+ *
+ * It is deliberately not an install or update hook, so `composer install --no-dev`
+ * never needs it.
+ *
+ * The plugin still loads the SDK with `require __DIR__ . '/lib/esl/init.php'`
+ * and never references the namespace. The target directory is replaced only
+ * when it is empty or already holds an ESL SDK copy.
+ */
+
+declare(strict_types=1);
+
+const ESL_SDK_MARKER = 'ESL License SDK — entry point';
+
+function esl_sdk_fail(string $message, int $code = 1): void
+{
+    fwrite(STDERR, "esl-sdk: {$message}\n");
+    exit($code);
+}
+
+function esl_sdk_is_copy(string $dir): bool
+{
+    $init = $dir . '/init.php';
+
+    return is_file($init) && false !== strpos((string) file_get_contents($init), ESL_SDK_MARKER);
+}
+
+function esl_sdk_studly(string $part): string
+{
+    $words = preg_split('/[^A-Za-z0-9]+/', $part, -1, PREG_SPLIT_NO_EMPTY) ?: [];
+    $name  = implode('', array_map(fn ($w) => ucfirst(strtolower($w)), $words));
+
+    return 1 === preg_match('/^[0-9]/', $name) ? 'N' . $name : $name;
+}
+
+/**
+ * Namespace for a Composer package name: readable, and distinct for every name.
+ * Composer treats package names case-insensitively, and so does this.
+ */
+function esl_sdk_namespace_for(string $package): string
+{
+    $package  = strtolower(trim($package));
+    $readable = implode('\\', array_map('esl_sdk_studly', explode('/', $package)));
+
+    return $readable . '\\EslSdk_' . substr(hash('sha256', $package), 0, 12);
+}
+
+// ── Arguments ─────────────────────────────────────────────────────────────
+
+$args = array_slice($argv, 1);
+$namespace = null;
+foreach ($args as $i => $arg) {
+    if (0 === strpos($arg, '--namespace=')) {
+        $namespace = trim(substr($arg, strlen('--namespace=')), '\\ ');
+        unset($args[$i]);
+    }
+}
+$args = array_values($args);
+
+if ('install' !== ($args[0] ?? '') || '' === trim($args[1] ?? '')) {
+    esl_sdk_fail('usage: esl-sdk install <directory> [--namespace=Vendor\\Plugin\\EslSdk]', 2);
+}
+
+if (null === $namespace) {
+    $composer = getcwd() . '/composer.json';
+    $name     = is_file($composer) ? (string) (json_decode((string) file_get_contents($composer), true)['name'] ?? '') : '';
+    if ('' === $name) {
+        esl_sdk_fail('pass --namespace=Vendor\\Plugin\\EslSdk, or run from a plugin whose composer.json has a "name".', 2);
+    }
+    $namespace = esl_sdk_namespace_for($name);
+}
+
+if (1 !== preg_match('/^[A-Za-z_][A-Za-z0-9_]*(\\\\[A-Za-z_][A-Za-z0-9_]*)*$/', $namespace)) {
+    esl_sdk_fail("'{$namespace}' is not a valid PHP namespace.", 2);
+}
+if (0 === stripos($namespace . '\\', 'ESL\\SDK\\')) {
+    esl_sdk_fail('the ESL\\SDK namespace is reserved for SDK releases; choose a namespace owned by the plugin.', 2);
+}
+
+// ── Source ────────────────────────────────────────────────────────────────
+
+// Composer's bin proxy may expose this file through a stream wrapper.
+$package_dir = realpath(preg_replace('#^[a-z][a-z0-9+.-]*://#i', '', dirname(__DIR__)) ?: '');
+$source      = $package_dir ? $package_dir . '/lib/esl' : '';
+
+if ('' === $source || ! esl_sdk_is_copy($source)) {
+    esl_sdk_fail('cannot find the SDK sources next to this command.');
+}
+if (1 !== preg_match('/^namespace ([^;]+);/m', (string) file_get_contents($source . '/init.php'), $m)) {
+    esl_sdk_fail('cannot read the SDK namespace.');
+}
+$source_namespace = $m[1];
+
+// ── Target ────────────────────────────────────────────────────────────────
+
+$target = rtrim($args[1], '/\\');
+if (1 !== preg_match('#^(/|[A-Za-z]:[\\\\/]|\\\\\\\\)#', $target)) {
+    $target = getcwd() . DIRECTORY_SEPARATOR . $target;
+}
+
+// The copy is the plugin's library, shipped with it; never part of Composer's tree.
+$within_plugin = 0 === strpos($target, getcwd() . DIRECTORY_SEPARATOR) ? substr($target, strlen(getcwd())) : $target;
+if (in_array('vendor', preg_split('#[\\\\/]+#', $within_plugin) ?: [], true)) {
+    esl_sdk_fail('install the SDK into the plugin\'s own library directory (for example lib/esl), not under vendor/.', 2);
+}
+
+if (is_dir($target)) {
+    if (realpath($target) === realpath($source)) {
+        esl_sdk_fail('the target is the SDK source directory itself.');
+    }
+
+    $entries = array_values(array_diff(scandir($target) ?: [], ['.', '..']));
+
+    if ([] !== $entries) {
+        if ( ! esl_sdk_is_copy($target)) {
+            esl_sdk_fail("refusing to replace {$target}: it is not empty and does not hold an ESL SDK copy.");
+        }
+        foreach ($entries as $entry) {
+            if ( ! is_file($target . '/' . $entry)) {
+                esl_sdk_fail("refusing to replace {$target}: unexpected entry '{$entry}'.");
+            }
+        }
+        foreach ($entries as $entry) {
+            if ( ! unlink($target . '/' . $entry)) {
+                esl_sdk_fail("could not remove {$target}/{$entry}.");
+            }
+        }
+    }
+} elseif ( ! mkdir($target, 0755, true) && ! is_dir($target)) {
+    esl_sdk_fail("could not create {$target}.");
+}
+
+// ── Copy, giving every file the plugin's namespace ────────────────────────
+
+$declaration = 'namespace ' . $source_namespace . ';';
+foreach (glob($source . '/*') ?: [] as $file) {
+    if ( ! is_file($file)) {
+        continue;
+    }
+    $code = (string) file_get_contents($file);
+    if ('.php' === substr($file, -4)) {
+        if (1 !== substr_count($code, $declaration)) {
+            esl_sdk_fail('unexpected namespace declaration in ' . basename($file) . '.');
+        }
+        $code = str_replace($declaration, 'namespace ' . $namespace . ';', $code);
+    }
+    if (false === file_put_contents($target . '/' . basename($file), $code)) {
+        esl_sdk_fail('could not write ' . basename($file) . " to {$target}.");
+    }
+}
+
+preg_match("/SDK_VERSION = '([^']+)'/", (string) file_get_contents($source . '/LicenseSDK.php'), $v);
+fwrite(STDOUT, 'esl-sdk: installed ESL SDK ' . ($v[1] ?? '?') . " into {$target} as {$namespace}\n");

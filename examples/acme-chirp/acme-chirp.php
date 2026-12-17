@@ -1,0 +1,38 @@
+<?php
+/**
+ * Plugin Name:       Acme Chirp
+ * Description:       Example plugin licensed and updated through the ESL SDK.
+ * Version:           1.0.0
+ * Requires at least: 5.8
+ * Requires PHP:      8.1
+ * Author:            Acme
+ * License:           GPL-2.0-or-later
+ * Text Domain:       acme-chirp
+ * Update URI:        https://store.example.com/
+ */
+
+namespace Acme\Chirp;
+
+\defined('ABSPATH') || exit;
+
+// The store's RSA public key (PEM), from your ESL store. It is public, not a secret.
+const STORE_PUBLIC_KEY = <<<'PEM'
+-----BEGIN PUBLIC KEY-----
+REPLACE-WITH-YOUR-STORE-PUBLIC-KEY
+-----END PUBLIC KEY-----
+PEM;
+
+$esl = require __DIR__ . '/lib/esl/init.php';
+
+$license = $esl->register(__FILE__, [
+    'product_id' => 42,
+    'vendor'     => 'acme',
+    'public_key' => STORE_PUBLIC_KEY,
+]);
+
+// A premium feature, available while the license is valid: [acme_chirp]
+add_shortcode('acme_chirp', static function () use ($license): string {
+    return $license->is_license_valid()
+        ? '<p class="acme-chirp">Chirp! Premium features are active.</p>'
+        : '<p class="acme-chirp">Activate your Acme Chirp license to enable this feature.</p>';
+});

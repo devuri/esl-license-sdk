@@ -1,0 +1,33 @@
+{
+    "name": "devuri/license-sdk",
+    "description": "Canonical source of the ESL client SDK. Plugins bundle lib/esl and load it through lib/esl/init.php; Composer, if used, only fetches the SDK and copies it in with esl-sdk install.",
+    "type": "library",
+    "license": "GPL-2.0-or-later",
+    "keywords": [
+        "wordpress",
+        "licensing",
+        "updates",
+        "easy-software-license"
+    ],
+    "require": {
+        "php": ">=8.1",
+        "ext-json": "*",
+        "ext-openssl": "*"
+    },
+    "require-dev": {
+        "phpunit/phpunit": "^10.5"
+    },
+    "bin": [
+        "bin/esl-sdk"
+    ],
+    "scripts": {
+        "test": "phpunit"
+    },
+    "archive": {
+        "exclude": [
+            "/tests",
+            "/examples",
+            "/phpunit.xml.dist"
+        ]
+    }
+}

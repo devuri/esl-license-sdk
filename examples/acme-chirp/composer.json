@@ -1,0 +1,33 @@
+{
+    "name": "acme/chirp",
+    "description": "Example plugin licensed and updated through the ESL SDK. Composer is optional development tooling: it fetches the SDK, and `composer sdk:sync` copies it into lib/esl.",
+    "type": "wordpress-plugin",
+    "license": "GPL-2.0-or-later",
+    "require": {
+        "php": ">=8.1"
+    },
+    "require-dev": {
+        "devuri/license-sdk": "^1.0"
+    },
+    "repositories": [
+        {
+            "packagist.org": false
+        },
+        {
+            "type": "path",
+            "url": "../..",
+            "options": {
+                "symlink": false,
+                "versions": {
+                    "devuri/license-sdk": "1.0.0"
+                }
+            }
+        }
+    ],
+    "scripts": {
+        "sdk:sync": "esl-sdk install lib/esl"
+    },
+    "scripts-descriptions": {
+        "sdk:sync": "Copy the ESL SDK from vendor/ into lib/esl in this plugin's namespace."
+    }
+}
