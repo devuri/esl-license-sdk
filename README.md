@@ -15,27 +15,33 @@ Licensing and automatic updates for WordPress plugins sold through an [Easy Soft
  */
 ```
 
-**3. Register:**
+**3. Register** in your main plugin file, behind a function with your plugin's prefix:
 
 ```php
-$esl = require __DIR__ . '/lib/esl/init.php';
+function acme_chirp_license() {
+    static $license;
 
-$license = $esl->register(__FILE__, [
-    'product_id' => 42,
-    'vendor'     => 'acme',
-    'public_key' => ACME_PUBLIC_KEY,
-]);
+    return $license ??= (require __DIR__ . '/lib/esl/init.php')->register(__FILE__, [
+        'product_id' => 42,
+        'vendor'     => 'acme',
+        'public_key' => ACME_PUBLIC_KEY,
+    ]);
+}
+
+acme_chirp_license();
 ```
 
 Done. Your plugin now has a license page (linked from the Plugins screen), expiry notices, update notifications and verified update downloads.
 
-To check the license anywhere in your plugin:
+The function registers the plugin once, while it loads, and leaves no global variables behind. Call it anywhere in your plugin to check the license:
 
 ```php
-if ($license->is_license_valid()) {
+if (acme_chirp_license()->is_license_valid()) {
     // premium features
 }
 ```
+
+In a namespaced plugin, a plain `license()` function in your namespace works the same way.
 
 [`examples/acme-chirp`](examples/acme-chirp) is a complete plugin.
 
