@@ -33,7 +33,7 @@ Never ship a plugin built against an untagged SDK, and never edit a bundled copy
 To give a copy a namespace of its own, run the installer that comes with each release from the plugin's root:
 
 ```bash
-php path/to/license-sdk/bin/esl-sdk install lib/esl --namespace='Acme\Chirp\EslSdk'
+php path/to/esl-license-sdk/bin/esl-sdk install lib/esl --namespace='Acme\Chirp\EslSdk'
 ```
 
 Without `--namespace`, the namespace is derived from the plugin's composer.json name (`acme/chirp` → `Acme\Chirp\EslSdk_0f8366b1153b`; the suffix is the first 12 hex digits of the SHA-256 of the name, so names that read alike such as `chirp-pro` and `chirp_pro` stay distinct). The installer replaces only a directory that is empty or already holds an SDK copy, and refuses targets under `vendor/`.
@@ -45,7 +45,7 @@ Composer can fetch and version the SDK during development. It plays no part at r
 ```json
 {
     "name": "acme/chirp",
-    "require-dev": { "devuri/license-sdk": "^1.0" },
+    "require-dev": { "devuri/esl-license-sdk": "^1.0" },
     "scripts": {
         "sdk:sync": "esl-sdk install lib/esl"
     }
@@ -53,7 +53,7 @@ Composer can fetch and version the SDK during development. It plays no part at r
 ```
 
 ```bash
-composer update devuri/license-sdk   # fetch a new SDK release into vendor/
+composer update devuri/esl-license-sdk   # fetch a new SDK release into vendor/
 composer sdk:sync                    # copy it into lib/esl/
 ```
 
@@ -95,7 +95,7 @@ No WordPress installation, database, web server or ESL server is involved.
 1. Make the change in `lib/esl/`.
 2. Set `LicenseSDK::SDK_VERSION` and replace the release namespace (for example `V1_0_0` → `V1_0_1`) throughout `lib/` and `tests/`.
 3. Run the tests; they fail if the namespace and version disagree.
-4. Run `composer update devuri/license-sdk && composer sdk:sync` in `examples/acme-chirp` so the example ships the new copy.
+4. Run `composer update devuri/esl-license-sdk && composer sdk:sync` in `examples/acme-chirp` so the example ships the new copy.
 5. Tag the release (`v1.0.1`). Releases are immutable; a fix is a new version.
 
 ## Differences from ESL's bundled client
