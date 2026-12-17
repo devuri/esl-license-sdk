@@ -18,7 +18,7 @@
  *
  * Run it directly from a downloaded release, or optionally through an explicit
  * Composer maintenance script in the plugin, run after updating the SDK during
- * development (`composer update devuri/license-sdk && composer sdk:sync`):
+ * development (`composer update devuri/esl-license-sdk && composer sdk:sync`):
  *
  *     "scripts": {
  *         "sdk:sync": "esl-sdk install lib/esl"
