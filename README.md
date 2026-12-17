@@ -65,12 +65,12 @@ If you'd rather fetch SDK updates with Composer, add this to your plugin's `comp
 
 ```json
 {
-    "require-dev": { "devuri/license-sdk": "^1.0" },
+    "require-dev": { "devuri/esl-license-sdk": "^1.0" },
     "scripts": { "sdk:sync": "esl-sdk install lib/esl" }
 }
 ```
 
-To update: `composer update devuri/license-sdk && composer sdk:sync`. This copies the new version into `lib/esl`; your plugin still loads it from there. You don't need to ship `vendor/` for the SDK.
+To update: `composer update devuri/esl-license-sdk && composer sdk:sync`. This copies the new version into `lib/esl`; your plugin still loads it from there. You don't need to ship `vendor/` for the SDK.
 
 ## Requirements
 
