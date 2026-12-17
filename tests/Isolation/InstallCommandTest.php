@@ -129,7 +129,7 @@ final class InstallCommandTest extends TestCase
             'reserved namespace' => ['lib/esl', 'ESL\\SDK\\Mine'],
             'invalid namespace'  => ['lib/esl', 'Not A Namespace'],
             'no target'          => ['', null],
-            'under vendor/'      => ['vendor/devuri/license-sdk/lib/esl', null],
+            'under vendor/'      => ['vendor/devuri/esl-license-sdk/lib/esl', null],
         ];
     }
 

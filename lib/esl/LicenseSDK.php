@@ -149,7 +149,7 @@ class LicenseSDK
     /**
      * Text domain for translations.
      */
-    protected string $text_domain = 'license-sdk';
+    protected string $text_domain = 'esl-license-sdk';
 
     /**
      * Unique route identifier for REST API pingback.

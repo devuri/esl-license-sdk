@@ -53,7 +53,7 @@ Composer can fetch and version the SDK during development. It plays no part at r
 ```json
 {
     "name": "acme/chirp",
-    "require-dev": { "devuri/license-sdk": "^1.0" },
+    "require-dev": { "devuri/esl-license-sdk": "^1.0" },
     "scripts": {
         "sdk:sync": "esl-sdk install lib/esl"
     }
@@ -61,7 +61,7 @@ Composer can fetch and version the SDK during development. It plays no part at r
 ```
 
 ```bash
-composer update devuri/license-sdk   # fetch a new SDK release into vendor/
+composer update devuri/esl-license-sdk   # fetch a new SDK release into vendor/
 composer sdk:sync                    # copy it into lib/esl/
 ```
 
@@ -88,7 +88,7 @@ The plugin name, text domain and `Update URI` come from the plugin header; the s
 
 ### Updating the SDK
 
-Replace `lib/esl/` with the new release (or run `composer update devuri/license-sdk` and `composer sdk:sync`), then release the plugin. Plugin code does not change.
+Replace `lib/esl/` with the new release (or run `composer update devuri/esl-license-sdk` and `composer sdk:sync`), then release the plugin. Plugin code does not change.
 
 ## How SDK copies coexist
 
@@ -135,7 +135,7 @@ No WordPress installation, database, web server or ESL server is involved.
 1. Make the change in `lib/esl/`.
 2. Set `LicenseSDK::SDK_VERSION` and replace the release namespace (for example `V1_0_0` → `V1_0_1`) throughout `lib/` and `tests/`.
 3. Run the tests; they fail if the namespace and version disagree.
-4. Run `composer update devuri/license-sdk && composer sdk:sync` in `examples/acme-chirp` so the example ships the new copy.
+4. Run `composer update devuri/esl-license-sdk && composer sdk:sync` in `examples/acme-chirp` so the example ships the new copy.
 5. Tag the release (`v1.0.1`). Releases are immutable; a fix is a new version.
 
 ## Differences from ESL's bundled client

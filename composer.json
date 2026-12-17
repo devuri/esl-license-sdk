@@ -1,5 +1,5 @@
 {
-    "name": "devuri/license-sdk",
+    "name": "devuri/esl-license-sdk",
     "description": "Canonical source of the ESL client SDK. Plugins bundle lib/esl and load it through lib/esl/init.php; Composer, if used, only fetches the SDK and copies it in with esl-sdk install.",
     "type": "library",
     "license": "GPL-2.0-or-later",

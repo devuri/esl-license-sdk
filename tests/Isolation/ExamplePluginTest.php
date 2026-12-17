@@ -40,8 +40,8 @@ final class ExamplePluginTest extends TestCase
 
         $this->assertStringContainsString("require __DIR__ . '/lib/esl/init.php';", $main);
         $this->assertSame(0, preg_match('#vendor/|autoload#i', $main), 'nothing from Composer at runtime');
-        $this->assertArrayNotHasKey('devuri/license-sdk', $composer['require'], 'the SDK is not a runtime dependency');
-        $this->assertArrayHasKey('devuri/license-sdk', $composer['require-dev'], 'Composer only fetches it during development');
+        $this->assertArrayNotHasKey('devuri/esl-license-sdk', $composer['require'], 'the SDK is not a runtime dependency');
+        $this->assertArrayHasKey('devuri/esl-license-sdk', $composer['require-dev'], 'Composer only fetches it during development');
         $this->assertArrayNotHasKey('autoload', $composer);
         $this->assertSame(['sdk:sync' => 'esl-sdk install lib/esl'], $composer['scripts'], 'an explicit maintenance command, not an install hook');
     }
