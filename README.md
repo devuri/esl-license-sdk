@@ -138,11 +138,3 @@ No WordPress installation, database, web server or ESL server is involved.
 4. Run `composer update devuri/esl-license-sdk && composer sdk:sync` in `examples/acme-chirp` so the example ships the new copy.
 5. Tag the release (`v1.0.1`). Releases are immutable; a fix is a new version.
 
-## Differences from ESL's bundled client
-
-- License form field names and the nonce action carry a plugin-specific suffix (for example `esl_plugin_activate_wpdistro_acme_acme_chirp`), so neither SDK pages nor ESL's bundled pages act on each other's submissions.
-- One license page design is included (ModernTemplate, the one ESL uses itself). The presenter, page interfaces, page factory and other templates are not part of the SDK.
-- `register()` is split into `configure()` (pure derivation) and `apply()` (wiring); `init.php`'s `register()` adds the plugin-header step.
-- The environment adapter also provides the clock and client address, so the endpoints are testable with a frozen clock. Unused adapter methods (`adminUrl()`, `TransientStorageInterface::put()`) were left out.
-- The two calls to ESL's `esl_log_error()` (undefined outside ESL) write the same log line through the SDK. The `esl_error_logged` action is not fired.
-- `PingbackHelper` is inlined; route IDs are unchanged.
