@@ -24,7 +24,7 @@ declare(strict_types=1);
 
 namespace ESL\SDK\Tests\Doubles;
 
-use ESL\SDK\V1_0_0\HooksInterface;
+use ESL\SDK\V0_2_0\HooksInterface;
 
 /**
  * Null hooks implementation for testing.

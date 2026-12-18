@@ -10,12 +10,12 @@
  */
 
 /*
- * The namespace is internal. Each release has its own (ESL\SDK\V1_0_0 for 1.0.0)
+ * The namespace is internal. Each release has its own (ESL\SDK\V0_2_0 for 0.2.0)
  * and `esl-sdk install` replaces it with a plugin-specific one, so plugins that
  * bundle different SDK copies never share a class name. Plugins load the SDK
  * through init.php and never reference this namespace.
  */
-namespace ESL\SDK\V1_0_0;
+namespace ESL\SDK\V0_2_0;
 
 use InvalidArgumentException;
 use WP_Error;
@@ -39,9 +39,9 @@ class LicenseSDK
     public const API_NAMESPACE = 'esl/v1';
 
     /**
-     * SDK release. The release namespace (ESL\SDK\V1_0_0) must match it.
+     * SDK release. The release namespace (ESL\SDK\V0_2_0) must match it.
      */
-    public const SDK_VERSION = '1.0.0';
+    public const SDK_VERSION = '0.2.0';
 
     // -------------------------------------------------------------------------
     // Phase 1: Error resolution maps
@@ -523,7 +523,7 @@ class LicenseSDK
             _doing_it_wrong(
                 __METHOD__,
                 'ESL SDK: the plugin file has no "Update URI" header, so WordPress will not deliver updates for it.',
-                '1.0.0'
+                '0.1.0'
             );
         }
 

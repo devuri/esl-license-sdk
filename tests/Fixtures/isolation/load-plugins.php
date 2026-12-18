@@ -21,16 +21,26 @@ $report = ['plugins' => []];
 foreach (json_decode($argv[1], true) as $plugin) {
     // Include the main file in its own scope, as WordPress does, and pick up
     // the SDK instance the plugin keeps in $license.
-    $license = (static function (string $__file) {
-        include $__file;
+    // A plugin whose registration throws is reported with its error.
+    $error   = null;
+    $license = null;
+    try {
+        $license = (static function (string $__file) {
+            include $__file;
 
-        return $license ?? null;
-    })($plugin);
+            return $license ?? null;
+        })($plugin);
+    } catch (Throwable $e) {
+        $error = get_class($e) . ': ' . $e->getMessage();
+    }
     $report['plugins'][basename(dirname($plugin))] = [
+        'error'   => $error,
         'class'   => null === $license ? null : get_class($license),
         'file'    => null === $license ? null : (new ReflectionClass($license))->getFileName(),
         'version' => null === $license ? null : $license::SDK_VERSION,
         'route'   => null === $license ? null : $license->get_route_id(),
+        // SHA-256 of the PEM the plugin's SDK instance verifies licenses with.
+        'key'     => null === $license ? null : hash('sha256', (new ReflectionProperty($license, 'product'))->getValue($license)['public_key']),
     ];
 }
 

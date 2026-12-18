@@ -22,14 +22,14 @@ final class ExamplePluginTest extends TestCase
         [$code, $output] = Isolation::install($fresh);
         $this->assertSame(0, $code, $output);
 
-        foreach (glob($fresh . '/lib/esl/*') as $file) {
+        foreach (Isolation::sdkFiles($fresh . '/lib/esl') as $path) {
             $this->assertSame(
-                (string) file_get_contents($file),
-                (string) @file_get_contents(self::EXAMPLE . '/lib/esl/' . basename($file)),
-                basename($file) . ': run `composer sdk:sync` in examples/acme-chirp'
+                (string) file_get_contents($fresh . '/lib/esl/' . $path),
+                (string) @file_get_contents(self::EXAMPLE . '/lib/esl/' . $path),
+                $path . ': run `composer sdk:sync` in examples/acme-chirp'
             );
         }
-        $this->assertCount(count(glob($fresh . '/lib/esl/*')), glob(self::EXAMPLE . '/lib/esl/*'));
+        $this->assertSame(Isolation::sdkFiles($fresh . '/lib/esl'), Isolation::sdkFiles(self::EXAMPLE . '/lib/esl'));
         Isolation::removeDir($fresh);
     }
 
@@ -53,10 +53,10 @@ final class ExamplePluginTest extends TestCase
     {
         $plugins = Isolation::tempDir('example-site');
         $dir     = $plugins . '/acme-chirp';
-        mkdir($dir . '/lib/esl', 0777, true);
+        mkdir($dir . '/lib/esl/keys', 0777, true);
         copy(self::EXAMPLE . '/acme-chirp.php', $dir . '/acme-chirp.php');
-        foreach (glob(self::EXAMPLE . '/lib/esl/*') as $file) {
-            copy($file, $dir . '/lib/esl/' . basename($file));
+        foreach (Isolation::sdkFiles(self::EXAMPLE . '/lib/esl') as $path) {
+            copy(self::EXAMPLE . '/lib/esl/' . $path, $dir . '/lib/esl/' . $path);
         }
 
         $report = Isolation::load([$dir . '/acme-chirp.php']);

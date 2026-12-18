@@ -5,7 +5,7 @@ declare(strict_types=1);
 namespace ESL\SDK\Tests\Unit;
 
 use ESL\SDK\Tests\Support\SdkTestCase;
-use ESL\SDK\V1_0_0\LicenseSDK;
+use ESL\SDK\V0_2_0\LicenseSDK;
 use PHPUnit\Framework\Attributes\DataProvider;
 use WP_Error;
 use WP_REST_Request;
@@ -31,7 +31,7 @@ final class EndpointsTest extends SdkTestCase
         return $result instanceof WP_Error ? $result->get_error_code() : null;
     }
 
-    private static function status($result): ?int
+    private static function httpStatus($result): ?int
     {
         return $result instanceof WP_Error ? ($result->get_error_data()['status'] ?? null) : null;
     }
@@ -48,15 +48,15 @@ final class EndpointsTest extends SdkTestCase
         $result = $this->ping();
 
         $this->assertSame('not_initialized', self::code($result));
-        $this->assertSame(503, self::status($result));
+        $this->assertSame(503, self::httpStatus($result));
     }
 
     public function testPingRequiresThePendingLicenseKeyAndProduct(): void
     {
         $this->sdk->prepare_verification(self::LICENSE_KEY);
 
-        $this->assertSame([403, 'invalid_license'], [self::status($r = $this->ping('WRONG-KEY')), self::code($r)]);
-        $this->assertSame([404, 'invalid_product'], [self::status($r = $this->ping(self::LICENSE_KEY, 7)), self::code($r)]);
+        $this->assertSame([403, 'invalid_license'], [self::httpStatus($r = $this->ping('WRONG-KEY')), self::code($r)]);
+        $this->assertSame([404, 'invalid_product'], [self::httpStatus($r = $this->ping(self::LICENSE_KEY, 7)), self::code($r)]);
         $this->assertTrue($this->ping(self::LICENSE_KEY, (string) self::PRODUCT_ID));
     }
 
@@ -95,7 +95,7 @@ final class EndpointsTest extends SdkTestCase
             $this->assertTrue($this->ping(), "request {$i}");
         }
         $limited = $this->ping();
-        $this->assertSame([429, 'rate_limited'], [self::status($limited), self::code($limited)]);
+        $this->assertSame([429, 'rate_limited'], [self::httpStatus($limited), self::code($limited)]);
         $this->assertSame(300, $limited->get_error_data()['retry_after']);
 
         $this->env->setRemoteAddress('198.51.100.20');

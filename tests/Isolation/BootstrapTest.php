@@ -59,10 +59,10 @@ final class BootstrapTest extends TestCase
     public function testCopiesOfOneReleaseShareItsClassesLoadedOnce(): void
     {
         foreach (['alpha', 'beta', 'gamma'] as $slug) {
-            $this->assertSame('ESL\\SDK\\V1_0_0\\LicenseSDK', self::$report['plugins'][$slug]['class'], $slug);
+            $this->assertSame('ESL\\SDK\\V0_2_0\\LicenseSDK', self::$report['plugins'][$slug]['class'], $slug);
             $this->assertStringContainsString('/alpha/lib/esl/', self::$report['plugins'][$slug]['file'], 'loaded from the first copy');
         }
-        $this->assertCount(1, array_filter(self::$report['new']['classes'], static fn ($c) => 'ESL\\SDK\\V1_0_0\\LicenseSDK' === $c));
+        $this->assertCount(1, array_filter(self::$report['new']['classes'], static fn ($c) => 'ESL\\SDK\\V0_2_0\\LicenseSDK' === $c));
     }
 
     public function testOtherReleasesUseTheirOwnClasses(): void

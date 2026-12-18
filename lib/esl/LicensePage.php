@@ -9,7 +9,7 @@ declare(strict_types=1);
  * with the ModernTemplate design (the one ESL itself uses) merged in.
  */
 
-namespace ESL\SDK\V1_0_0;
+namespace ESL\SDK\V0_2_0;
 
 \defined('ABSPATH') || exit;
 

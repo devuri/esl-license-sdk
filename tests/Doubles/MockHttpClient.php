@@ -24,7 +24,7 @@ declare(strict_types=1);
 
 namespace ESL\SDK\Tests\Doubles;
 
-use ESL\SDK\V1_0_0\HttpClientInterface;
+use ESL\SDK\V0_2_0\HttpClientInterface;
 
 /**
  * Mock HTTP client for testing.

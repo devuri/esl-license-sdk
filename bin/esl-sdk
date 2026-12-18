@@ -30,11 +30,16 @@
  * The plugin still loads the SDK with `require __DIR__ . '/lib/esl/init.php'`
  * and never references the namespace. The target directory is replaced only
  * when it is empty or already holds an ESL SDK copy.
+ *
+ * The bundled public keys in lib/esl/keys are copied unchanged into the
+ * copy's keys directory. keys is the only subdirectory an SDK copy has, and it
+ * holds files only.
  */
 
 declare(strict_types=1);
 
 const ESL_SDK_MARKER = 'ESL License SDK — entry point';
+const ESL_SDK_KEYS   = 'keys';
 
 function esl_sdk_fail(string $message, int $code = 1): void
 {
@@ -47,6 +52,26 @@ function esl_sdk_is_copy(string $dir): bool
     $init = $dir . '/init.php';
 
     return is_file($init) && false !== strpos((string) file_get_contents($init), ESL_SDK_MARKER);
+}
+
+/**
+ * The files in a keys directory, or null if it holds anything but regular
+ * files (a subdirectory or a link), which an SDK copy never has.
+ */
+function esl_sdk_key_files(string $dir): ?array
+{
+    if (is_link($dir) || ! is_dir($dir)) {
+        return null;
+    }
+    $files = [];
+    foreach (array_diff(scandir($dir) ?: [], ['.', '..']) as $entry) {
+        if (is_link($dir . '/' . $entry) || ! is_file($dir . '/' . $entry)) {
+            return null;
+        }
+        $files[] = $entry;
+    }
+
+    return $files;
 }
 
 function esl_sdk_studly(string $part): string
@@ -115,6 +140,14 @@ if (1 !== preg_match('/^namespace ([^;]+);/m', (string) file_get_contents($sourc
 }
 $source_namespace = $m[1];
 
+$source_keys = [];
+if (file_exists($source . '/' . ESL_SDK_KEYS) || is_link($source . '/' . ESL_SDK_KEYS)) {
+    $source_keys = esl_sdk_key_files($source . '/' . ESL_SDK_KEYS);
+    if (null === $source_keys) {
+        esl_sdk_fail('the SDK sources\' ' . ESL_SDK_KEYS . ' directory holds something other than key files.');
+    }
+}
+
 // ── Target ────────────────────────────────────────────────────────────────
 
 $target = rtrim($args[1], '/\\');
@@ -139,13 +172,29 @@ if (is_dir($target)) {
         if ( ! esl_sdk_is_copy($target)) {
             esl_sdk_fail("refusing to replace {$target}: it is not empty and does not hold an ESL SDK copy.");
         }
+        // Check everything before removing anything.
+        $old_keys = null;
         foreach ($entries as $entry) {
-            if ( ! is_file($target . '/' . $entry)) {
+            $path = $target . '/' . $entry;
+            if (ESL_SDK_KEYS === $entry && is_dir($path) && ! is_link($path)) {
+                $old_keys = esl_sdk_key_files($path);
+                if (null === $old_keys) {
+                    esl_sdk_fail("refusing to replace {$target}: unexpected entry in '{$entry}'.");
+                }
+            } elseif ( ! is_file($path)) {
                 esl_sdk_fail("refusing to replace {$target}: unexpected entry '{$entry}'.");
             }
         }
+        foreach ($old_keys ?? [] as $key) {
+            if ( ! unlink($target . '/' . ESL_SDK_KEYS . '/' . $key)) {
+                esl_sdk_fail("could not remove {$target}/" . ESL_SDK_KEYS . "/{$key}.");
+            }
+        }
+        if (null !== $old_keys && ! rmdir($target . '/' . ESL_SDK_KEYS)) {
+            esl_sdk_fail("could not remove {$target}/" . ESL_SDK_KEYS . '.');
+        }
         foreach ($entries as $entry) {
-            if ( ! unlink($target . '/' . $entry)) {
+            if ((null === $old_keys || ESL_SDK_KEYS !== $entry) && ! unlink($target . '/' . $entry)) {
                 esl_sdk_fail("could not remove {$target}/{$entry}.");
             }
         }
@@ -170,6 +219,18 @@ foreach (glob($source . '/*') ?: [] as $file) {
     }
     if (false === file_put_contents($target . '/' . basename($file), $code)) {
         esl_sdk_fail('could not write ' . basename($file) . " to {$target}.");
+    }
+}
+
+// Bundled public keys: data, copied byte for byte.
+if ([] !== $source_keys) {
+    if ( ! mkdir($target . '/' . ESL_SDK_KEYS, 0755) && ! is_dir($target . '/' . ESL_SDK_KEYS)) {
+        esl_sdk_fail("could not create {$target}/" . ESL_SDK_KEYS . '.');
+    }
+    foreach ($source_keys as $key) {
+        if ( ! copy($source . '/' . ESL_SDK_KEYS . '/' . $key, $target . '/' . ESL_SDK_KEYS . '/' . $key)) {
+            esl_sdk_fail('could not write ' . ESL_SDK_KEYS . "/{$key} to {$target}.");
+        }
     }
 }
 

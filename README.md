@@ -18,7 +18,7 @@ You need:
 - From the store owner:
   - the **store URL**, for example `https://store.example.com/`;
   - your product's **ID**, shown in the store's ESL Products admin;
-  - the store's **public key**, a block of text starting with `-----BEGIN PUBLIC KEY-----` (see [Settings](#settings)).
+  - the store's **public key ID**, such as `esl_pk_001`, if the SDK bundles the store's key; otherwise the **public key** itself, a block of text starting with `-----BEGIN PUBLIC KEY-----` (see [The store's public key](#the-stores-public-key)).
 
 Your plugin's **folder name must match the product's slug in the store**. For example, a product with the slug `acme-chirp` lives in `wp-content/plugins/acme-chirp/`. If they differ, set [`slug`](#optional-settings).
 
@@ -31,7 +31,7 @@ Add these lines to your plugin's `composer.json`. If your plugin doesn't have on
 ```json
 {
     "name": "acme/chirp",
-    "require-dev": { "devuri/esl-license-sdk": "^1.0" },
+    "require-dev": { "devuri/esl-license-sdk": "^0.2" },
     "scripts": { "sdk:sync": "esl-sdk install lib/esl" }
 }
 ```
@@ -49,9 +49,13 @@ The first downloads the SDK into `vendor/`. The second copies it into your plugi
 
 Commit `lib/esl` with your plugin and ship it. Don't edit the files in it; `composer sdk:sync` replaces them on every update. Your plugin loads the SDK from `lib/esl`, so you don't need to ship `vendor/` for the SDK.
 
-### 2. Add your store's public key
+### 2. Get your store's public key
 
-Paste the public key into your main plugin file as a constant:
+The SDK uses the store's public key to check that licenses really come from your store. There are two ways to give it.
+
+**A bundled key ID (simplest).** The SDK ships the public keys of ESL stores as files in `lib/esl/keys`, each with a permanent ID such as `esl_pk_001`. If the store owner gives you an ID, that's all you need: use it as `public_key_id` in step 4. Nothing to paste.
+
+**Your own copy of the key.** If the store owner gives you the key itself, or you prefer to keep it in your plugin, paste it into your main plugin file as a constant and use it as `public_key` in step 4:
 
 ```php
 const ACME_CHIRP_PUBLIC_KEY = <<<'PEM'
@@ -62,6 +66,8 @@ PEM;
 ```
 
 It's public, so it's fine to include in your plugin's code. Use your plugin's prefix in the name, as WordPress recommends.
+
+Use one or the other, never both.
 
 ### 3. Point the plugin header at your store
 
@@ -87,14 +93,16 @@ function acme_chirp_license() {
     static $license;
 
     return $license ??= (require __DIR__ . '/lib/esl/init.php')->register(__FILE__, [
-        'product_id' => 42,
-        'vendor'     => 'acme',
-        'public_key' => ACME_CHIRP_PUBLIC_KEY,
+        'product_id'    => 42,
+        'vendor'        => 'acme',
+        'public_key_id' => 'esl_pk_001',
     ]);
 }
 
 acme_chirp_license();
 ```
+
+If you pasted the key in step 2, use `'public_key' => ACME_CHIRP_PUBLIC_KEY,` in place of the `public_key_id` line.
 
 How it works:
 
@@ -142,9 +150,21 @@ To show license details, `get_license_data()` returns an array with, among other
 | --- | --- | --- | --- |
 | `product_id` | `42` | Your product's ID in the store | The store's ESL Products admin |
 | `vendor` | `'acme'` | A short, lowercase name for you as a seller. Use the same value in all your plugins | You choose it |
-| `public_key` | `ACME_CHIRP_PUBLIC_KEY` | The store's public key; the SDK uses it to check that licenses really come from your store | See below |
+| `public_key_id` | `'esl_pk_001'` | The ID of the store's public key bundled with the SDK | The store owner |
+| *or* `public_key` | `ACME_CHIRP_PUBLIC_KEY` | The store's public key itself (PEM) | See below |
 
-**The public key.** The store signs every license with a private key, saved in the store's `wp-config.php` as `ESL_SIGNING_PRIVATE_KEY`. The public key is the matching half. The store owner can save the private key to a file (for example `store-private.pem`) and derive the public key from it:
+Set exactly one of `public_key_id` and `public_key`.
+
+### The store's public key
+
+**Bundled keys.** Each key bundled with the SDK is a file in `lib/esl/keys` named after its ID: `lib/esl/keys/esl_pk_001.pem` is key `esl_pk_001`. The keys a release bundles are exactly the files in its `lib/esl/keys`, and the changelog says which release added each one. The SDK doesn't know which store a key belongs to; the store owner tells you which ID is theirs.
+
+- IDs are `esl_pk_` followed by a number: three digits (`esl_pk_001` … `esl_pk_999`), then more as needed (`esl_pk_1000`).
+- An ID always means the same key. A store with a new key gets a new ID, so an ID in your plugin never starts meaning a different key after an SDK update.
+- The SDK uses only the key you name. It never picks a key for you, falls back to another key, or tries several.
+- The key is read from your plugin's own `lib/esl/keys`. To use a key added in a newer SDK release, update the SDK (see [Updating the SDK](#updating-the-sdk)).
+
+**Your own copy.** The store signs every license with a private key, saved in the store's `wp-config.php` as `ESL_SIGNING_PRIVATE_KEY`. The public key is the matching half. The store owner can save the private key to a file (for example `store-private.pem`) and derive the public key from it:
 
 ```bash
 openssl rsa -in store-private.pem -pubout
@@ -181,16 +201,22 @@ composer sdk:sync
 
 Your code doesn't change.
 
+While the SDK's version is below 1.0, `^0.2` only takes 0.2.x releases. To move to a 0.3 release, change it to `^0.3` in your `composer.json` first.
+
 ## Troubleshooting
 
 | What you see | Why | What to do |
 | --- | --- | --- |
-| `ESL SDK: the "product_id" setting is required.` (or `"vendor"`, `"public_key"`) | That setting is missing or empty in `register()` | Add it |
+| `ESL SDK: the "product_id" setting is required.` (or `"vendor"`, `"public_key"`) | That setting is missing or empty in `register()` | Add it. For the key, add `public_key_id` or `public_key` |
+| `ESL SDK: set either "public_key" or "public_key_id", not both.` | Both are in `register()` | Keep one |
+| `ESL SDK: "public_key_id" must be a bundled key ID such as "esl_pk_001" …` | The ID isn't written like a key ID | Copy the ID exactly as the store owner gave it: lowercase, with three or more digits |
+| `ESL SDK: this SDK copy has no bundled public key "esl_pk_…" …` | Your `lib/esl/keys` doesn't have that key. The ID is wrong, or the key came in a newer SDK release | Check the ID, then [update the SDK](#updating-the-sdk) |
+| `ESL SDK: the bundled public key "esl_pk_…" is not a valid RSA public key …` (or `could not be read`) | The key file in `lib/esl/keys` is damaged | Run `composer sdk:sync` to restore `lib/esl` |
 | `ESL SDK: add an "Update URI" header to the plugin file, or pass "store_url".` | The SDK doesn't know where your store is | Add `Update URI` to the plugin header |
 | Activation fails with *Could not verify this site* | During activation the store calls back to the site to confirm it's real. It couldn't reach the site | Test on a site the store can reach over the internet. A `localhost` site can't be reached |
 | Activation fails with *invalid signed response* | The public key doesn't match the store's signing key, or the folder name doesn't match the product's slug | Check the key against the Diagnostics fingerprint, and check the slug |
 | Activation fails with *must use HTTPS* | The store URL starts with `http://` | Use the store's `https://` address |
 | No updates appear | WordPress checks for updates about twice a day | **Dashboard → Updates → Check again**. Also check that `Update URI` is your store's address and that the license is active |
 | `composer sdk:sync` fails because the `esl-sdk` command isn't found | The SDK isn't downloaded yet | Run `composer update devuri/esl-license-sdk` first |
-| `composer sdk:sync` says `refusing to replace lib/esl` | `lib/esl` contains files that aren't the SDK | Move your own files out of `lib/esl` |
+| `composer sdk:sync` says `refusing to replace lib/esl` | `lib/esl` contains files that aren't the SDK, or folders other than `keys` | Move your own files out of `lib/esl` |
 
