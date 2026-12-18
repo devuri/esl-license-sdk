@@ -58,18 +58,47 @@ final class InstallCommandTest extends TestCase
         $namespace = 'Acme\\ChirpPro\\EslSdk_' . self::derived('acme/chirp-pro');
 
         $this->assertSame(0, $code, $output);
-        $this->assertStringContainsString('installed ESL SDK 1.0.0', $output);
+        $this->assertStringContainsString('installed ESL SDK 0.2.0', $output);
         $this->assertStringContainsString($namespace, $output, 'namespace derived from composer.json');
 
-        $source = glob(ESL_SDK_ROOT . '/lib/esl/*');
-        $this->assertCount(count($source), glob($this->plugin . '/lib/esl/*'));
-        foreach ($source as $file) {
+        $source = Isolation::sdkFiles(ESL_SDK_ROOT . '/lib/esl');
+        $this->assertSame($source, Isolation::sdkFiles($this->plugin . '/lib/esl'));
+        $this->assertSame(['keys'], array_values(array_map('basename', array_filter(glob($this->plugin . '/lib/esl/*') ?: [], 'is_dir'))), 'keys is the only subdirectory');
+        foreach ($source as $path) {
             $this->assertSame(
-                str_replace('namespace ESL\\SDK\\V1_0_0;', 'namespace ' . $namespace . ';', (string) file_get_contents($file)),
-                (string) file_get_contents($this->plugin . '/lib/esl/' . basename($file)),
-                basename($file) . ' differs only in its namespace'
+                str_replace('namespace ESL\\SDK\\V0_2_0;', 'namespace ' . $namespace . ';', (string) file_get_contents(ESL_SDK_ROOT . '/lib/esl/' . $path)),
+                (string) file_get_contents($this->plugin . '/lib/esl/' . $path),
+                $path . ' differs only in its namespace'
             );
         }
+    }
+
+    /**
+     * Bundled key files are data: installed byte for byte beside the rewritten
+     * PHP files, from a package whose maintainer only added the key files.
+     */
+    public function testBundledKeysAreInstalledUnchanged(): void
+    {
+        $package = Isolation::package(['esl_pk_998' => 'store-public.pem', 'esl_pk_1000' => 'other-public.pem']);
+        [$code, $output] = Isolation::install($this->plugin, 'lib/esl', null, $package);
+        $namespace = 'Acme\\ChirpPro\\EslSdk_' . self::derived('acme/chirp-pro');
+
+        $this->assertSame(0, $code, $output);
+        $this->assertSame((string) file_get_contents(ESL_SDK_FIXTURES . '/keys/store-public.pem'), (string) file_get_contents($this->plugin . '/lib/esl/keys/esl_pk_998.pem'));
+        $this->assertSame((string) file_get_contents(ESL_SDK_FIXTURES . '/keys/other-public.pem'), (string) file_get_contents($this->plugin . '/lib/esl/keys/esl_pk_1000.pem'));
+        $this->assertSame(Isolation::sdkFiles($package . '/lib/esl'), Isolation::sdkFiles($this->plugin . '/lib/esl'));
+        $this->assertStringContainsString('namespace ' . $namespace . ';', (string) file_get_contents($this->plugin . '/lib/esl/BundledPublicKeys.php'));
+        $this->assertStringContainsString('namespace ' . $namespace . ';', (string) file_get_contents($this->plugin . '/lib/esl/init.php'));
+
+        // A later release without one of the keys replaces the copy completely.
+        Isolation::removeDir($package);
+        $package = Isolation::package(['esl_pk_998' => 'store-public.pem']);
+        [$code, $output] = Isolation::install($this->plugin, 'lib/esl', null, $package);
+        Isolation::removeDir($package);
+
+        $this->assertSame(0, $code, $output);
+        $this->assertFileExists($this->plugin . '/lib/esl/keys/esl_pk_998.pem');
+        $this->assertFileDoesNotExist($this->plugin . '/lib/esl/keys/esl_pk_1000.pem');
     }
 
     public function testPackageNamesThatReadAlikeGetDistinctNamespaces(): void
@@ -109,6 +138,49 @@ final class InstallCommandTest extends TestCase
 
         $this->assertSame(0, $code);
         $this->assertFileDoesNotExist($this->plugin . '/lib/esl/Obsolete.php');
+    }
+
+    /**
+     * keys/ is the one subdirectory an SDK copy has, and it holds files only.
+     * Anything else stops the installer before it removes a thing.
+     */
+    public static function unexpectedEntries(): array
+    {
+        return [
+            'another subdirectory'      => ['mkdir', 'extra'],
+            'a subdirectory in keys'    => ['mkdir', 'keys/old'],
+            'a symlinked keys'          => ['link-keys', 'keys'],
+            'a symlinked file in keys'  => ['link-key', 'keys/esl_pk_900.pem'],
+        ];
+    }
+
+    #[DataProvider('unexpectedEntries')]
+    public function testACopyWithUnexpectedEntriesIsLeftAlone(string $kind, string $entry): void
+    {
+        Isolation::install($this->plugin);
+        $lib     = $this->plugin . '/lib/esl';
+        $outside = Isolation::tempDir('outside');
+        file_put_contents($outside . '/keep.pem', 'kept');
+
+        if ('mkdir' === $kind) {
+            mkdir($lib . '/' . $entry, 0777, true);
+        } elseif ('link-keys' === $kind) {
+            Isolation::removeDir($lib . '/keys');
+            if ( ! @symlink($outside, $lib . '/keys')) {
+                $this->markTestSkipped('symlinks are not available');
+            }
+        } elseif ( ! @symlink($outside . '/keep.pem', $lib . '/' . $entry)) {
+            $this->markTestSkipped('symlinks are not available');
+        }
+        $before = Isolation::sdkFiles($lib);
+
+        [$code, $output] = Isolation::install($this->plugin);
+
+        $this->assertSame(1, $code);
+        $this->assertStringContainsString('refusing to replace', $output);
+        $this->assertSame($before, Isolation::sdkFiles($lib), 'nothing removed');
+        $this->assertSame('kept', (string) file_get_contents($outside . '/keep.pem'));
+        Isolation::removeDir($outside);
     }
 
     public function testADirectoryThatIsNotAnSdkCopyIsLeftAlone(): void

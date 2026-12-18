@@ -124,8 +124,8 @@ final class LicensingTest extends SdkTestCase
 
     public function testCredentialsAreNeverSentOverPlainHttp(): void
     {
-        $configuration = \ESL\SDK\V1_0_0\LicenseSDK::configure(self::BASENAME, 42, 'http://store.example.com', 'acme', self::key('store-public.pem'));
-        $sdk = new \ESL\SDK\V1_0_0\LicenseSDK(self::BASENAME, $configuration['product'], $this->options, $this->transients, $this->http, $this->env, $this->hooks);
+        $configuration = \ESL\SDK\V0_2_0\LicenseSDK::configure(self::BASENAME, 42, 'http://store.example.com', 'acme', self::key('store-public.pem'));
+        $sdk = new \ESL\SDK\V0_2_0\LicenseSDK(self::BASENAME, $configuration['product'], $this->options, $this->transients, $this->http, $this->env, $this->hooks);
 
         $this->assertSame('insecure_store_url', $sdk->activate(self::LICENSE_KEY)['code']);
         $this->assertSame([], $this->http->getRequestHistory());
@@ -133,8 +133,8 @@ final class LicensingTest extends SdkTestCase
 
     public function testLocalDevelopmentStoresMayUseHttp(): void
     {
-        $configuration = \ESL\SDK\V1_0_0\LicenseSDK::configure(self::BASENAME, 42, 'http://store.test', 'acme', self::key('store-public.pem'));
-        $sdk = new \ESL\SDK\V1_0_0\LicenseSDK(self::BASENAME, $configuration['product'], $this->options, $this->transients, $this->http, $this->env, $this->hooks);
+        $configuration = \ESL\SDK\V0_2_0\LicenseSDK::configure(self::BASENAME, 42, 'http://store.test', 'acme', self::key('store-public.pem'));
+        $sdk = new \ESL\SDK\V0_2_0\LicenseSDK(self::BASENAME, $configuration['product'], $this->options, $this->transients, $this->http, $this->env, $this->hooks);
         $sdk->activate(self::LICENSE_KEY);
 
         $this->assertSame('http://store.test/wp-json/esl/v1/license/activate', $this->http->getLastRequest()['url']);

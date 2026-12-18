@@ -24,7 +24,7 @@ declare(strict_types=1);
 
 namespace ESL\SDK\Tests\Doubles;
 
-use ESL\SDK\V1_0_0\OptionStorageInterface;
+use ESL\SDK\V0_2_0\OptionStorageInterface;
 
 /**
  * In-memory option storage for testing.

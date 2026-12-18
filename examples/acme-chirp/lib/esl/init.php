@@ -6,9 +6,9 @@
  *     $esl = require __DIR__ . '/lib/esl/init.php';
  *
  *     $esl->register(__FILE__, [
- *         'product_id' => 42,
- *         'vendor'     => 'acme',
- *         'public_key' => ACME_PUBLIC_KEY,
+ *         'product_id'    => 42,
+ *         'vendor'        => 'acme',
+ *         'public_key_id' => 'esl_pk_001', // or 'public_key' => ACME_PUBLIC_KEY
  *     ]);
  *
  * Any number of plugins can include their own copy of this SDK. A copy installed
@@ -39,6 +39,7 @@ if ( ! \class_exists(LicenseSDK::class, false)) {
     require __DIR__ . '/LicenseUpdater.php';
     require __DIR__ . '/LicenseEndpoints.php';
     require __DIR__ . '/LicensePage.php';
+    require __DIR__ . '/BundledPublicKeys.php';
     require __DIR__ . '/LicenseSDK.php';
 }
 
@@ -47,8 +48,9 @@ return new class() {
      * Register a plugin for licensing and updates.
      *
      * Call this while the plugin's main file loads. Required config keys:
-     * product_id, vendor, public_key. The plugin header must declare an
-     * Update URI pointing at the store (or pass store_url).
+     * product_id, vendor, and either public_key (a PEM) or public_key_id (the
+     * ID of a key bundled in this directory, such as 'esl_pk_001'). The plugin
+     * header must declare an Update URI pointing at the store (or pass store_url).
      *
      * @param string $file   The plugin's main file (__FILE__).
      * @param array  $config Configuration; see README.md for optional keys.
@@ -57,6 +59,7 @@ return new class() {
      */
     public function register(string $file, array $config): LicenseSDK
     {
-        return LicenseSDK::register_plugin($file, $config);
+        // Keys resolve from this copy's own directory, whichever copy loaded the classes.
+        return LicenseSDK::register_plugin($file, BundledPublicKeys::resolve($config, __DIR__));
     }
 };

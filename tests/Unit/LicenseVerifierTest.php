@@ -5,7 +5,7 @@ declare(strict_types=1);
 namespace ESL\SDK\Tests\Unit;
 
 use ESL\SDK\Tests\Support\SdkTestCase;
-use ESL\SDK\V1_0_0\LicenseVerifier;
+use ESL\SDK\V0_2_0\LicenseVerifier;
 use PHPUnit\Framework\Attributes\DataProvider;
 
 /**

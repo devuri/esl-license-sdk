@@ -16,6 +16,8 @@ namespace Acme\Chirp;
 \defined('ABSPATH') || exit;
 
 // The store's RSA public key (PEM), from your ESL store. It is public, not a secret.
+// If the SDK bundles your store's key, pass its ID instead of the PEM, for
+// example 'public_key_id' => 'esl_pk_001', and leave out this constant.
 const STORE_PUBLIC_KEY = <<<'PEM'
 -----BEGIN PUBLIC KEY-----
 REPLACE-WITH-YOUR-STORE-PUBLIC-KEY

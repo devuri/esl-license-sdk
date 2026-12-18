@@ -6,7 +6,7 @@ namespace ESL\SDK\Tests\Reference;
 
 use ESL\SDK\Tests\Doubles as Sdk;
 use ESL\SDK\Tests\Support\SdkTestCase;
-use ESL\SDK\V1_0_0\LicenseSDK;
+use ESL\SDK\V0_2_0\LicenseSDK;
 use LicenseServer\Connect\LicenseSDK as EslLicenseSDK;
 use LicenseServer\Connect\Testing as Esl;
 use PHPUnit\Framework\Attributes\DataProvider;
@@ -256,7 +256,7 @@ final class EslParityTest extends SdkTestCase
 
         $this->assertSame(
             str_replace('namespace LicenseServer\\Connect;', '', (string) file_get_contents($reference)),
-            str_replace('namespace ESL\\SDK\\V1_0_0;', '', (string) file_get_contents(ESL_SDK_ROOT . '/lib/esl/LicenseVerifier.php'))
+            str_replace('namespace ESL\\SDK\\V0_2_0;', '', (string) file_get_contents(ESL_SDK_ROOT . '/lib/esl/LicenseVerifier.php'))
         );
     }
 }

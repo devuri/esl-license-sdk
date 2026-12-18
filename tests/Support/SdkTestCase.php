@@ -9,7 +9,7 @@ use ESL\SDK\Tests\Doubles\InMemoryTransientStorage;
 use ESL\SDK\Tests\Doubles\MockEnvironment;
 use ESL\SDK\Tests\Doubles\MockHttpClient;
 use ESL\SDK\Tests\Doubles\NullHooks;
-use ESL\SDK\V1_0_0\LicenseSDK;
+use ESL\SDK\V0_2_0\LicenseSDK;
 use PHPUnit\Framework\TestCase;
 
 /**
