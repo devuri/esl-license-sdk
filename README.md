@@ -142,6 +142,93 @@ To show license details, `get_license_data()` returns an array with, among other
 | `seat_limit` | `3` | How many sites the license allows, or `null` |
 | `seats_used` | `1` | How many sites use it |
 
+## Advanced integration: using a class
+
+If your plugin is organized into classes, you can keep the licensing code in a dedicated class instead of using the function in step 4. Steps 1–3 stay the same. Use one approach or the other; don't register the plugin twice.
+
+For example, your plugin might look like this:
+
+```text
+acme-chirp/
+├── acme-chirp.php
+├── includes/
+│   └── class-license.php
+└── lib/
+    └── esl/
+        └── init.php
+```
+
+Create `includes/class-license.php`:
+
+```php
+<?php
+
+namespace Acme\Chirp;
+
+defined('ABSPATH') || exit;
+
+final class License
+{
+    private static $instance = null;
+
+    private function __construct()
+    {
+    }
+
+    public static function init(string $pluginFile)
+    {
+        return self::$instance ??= (
+            require dirname($pluginFile) . '/lib/esl/init.php'
+        )->register($pluginFile, [
+            'product_id'    => 42,
+            'vendor'        => 'acme',
+            'public_key_id' => 'esl_pk_001',
+        ]);
+    }
+
+    public static function get()
+    {
+        if (self::$instance === null) {
+            throw new \LogicException('The license has not been initialized.');
+        }
+
+        return self::$instance;
+    }
+}
+```
+
+If you pasted the key in step 2, use `'public_key' => \ACME_CHIRP_PUBLIC_KEY,` in place of the `public_key_id` line.
+
+Then load the class and initialize it in your main plugin file, `acme-chirp.php`, instead of adding the function from step 4:
+
+```php
+<?php
+/**
+ * Plugin Name: Acme Chirp
+ * Version:     1.0.0
+ * Text Domain: acme-chirp
+ * Update URI:  https://store.example.com/
+ */
+
+defined('ABSPATH') || exit;
+
+require_once __DIR__ . '/includes/class-license.php';
+
+\Acme\Chirp\License::init(__FILE__);
+```
+
+Pass `__FILE__` from the main plugin file, not from the class file. The SDK needs the main plugin file to identify your plugin and read its headers. Call `init()` while your plugin loads, just as in step 4. Later calls to `init()` return the same object without registering again.
+
+To check the license after initialization, use:
+
+```php
+if (\Acme\Chirp\License::get()->is_license_valid()) {
+    // premium features
+}
+```
+
+`License::get()` returns the registered object, so all the same license methods are available. It throws an error if you call it before `init()`.
+
 ## Settings
 
 ### Required settings
@@ -219,4 +306,3 @@ While the SDK's version is below 1.0, `^0.2` only takes 0.2.x releases. To move 
 | No updates appear | WordPress checks for updates about twice a day | **Dashboard → Updates → Check again**. Also check that `Update URI` is your store's address and that the license is active |
 | `composer sdk:sync` fails because the `esl-sdk` command isn't found | The SDK isn't downloaded yet | Run `composer update devuri/esl-license-sdk` first |
 | `composer sdk:sync` says `refusing to replace lib/esl` | `lib/esl` contains files that aren't the SDK, or folders other than `keys` | Move your own files out of `lib/esl` |
-
