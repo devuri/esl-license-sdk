@@ -26,7 +26,15 @@ Your plugin's **folder name must match the product's slug in the store**. For ex
 
 ### 1. Add the SDK
 
-Add these lines to your plugin's `composer.json`. If your plugin doesn't have one yet, create the file in your plugin's main folder with exactly this content, changing `name`:
+Open a terminal in your plugin's main folder and run:
+
+```bash
+composer require --dev devuri/esl-license-sdk
+```
+
+Composer downloads the SDK into `vendor/` and adds it to `require-dev`. If you don't already have a `composer.json` file, Composer creates one for you.
+
+Open `composer.json`. If it doesn't have a `name`, add one, and add the `sdk:sync` script. Here is an example of a complete minimal file:
 
 ```json
 {
@@ -36,26 +44,27 @@ Add these lines to your plugin's `composer.json`. If your plugin doesn't have on
 }
 ```
 
-`name` is `your-company/your-plugin`, lowercase, with no spaces. It's used to give the SDK copy a namespace of its own (see below).
+Use your own company and plugin name (lowercase, with no spaces), or keep the name you already have. Keep the SDK version constraint that Composer wrote in `require-dev`; `^0.2` is only an example. If your project already has other settings or scripts, keep them and add `sdk:sync` to the existing `scripts` section.
 
-Then run these two commands in your plugin's folder:
+Now copy the SDK into your plugin:
 
 ```bash
-composer update devuri/esl-license-sdk
 composer sdk:sync
 ```
 
-The first downloads the SDK into `vendor/`. The second copies it into your plugin's `lib/esl` folder and renames its internal namespace so it's unique to your plugin. That way your copy never clashes with another plugin's copy of the SDK on the same site.
+You should now see `lib/esl/init.php` in your plugin folder. The sync command renames the SDK's internal PHP namespace based on your Composer package name, so your copy won't clash with another plugin's copy on the same site.
 
-Commit `lib/esl` with your plugin and ship it. Don't edit the files in it; `composer sdk:sync` replaces them on every update. Your plugin loads the SDK from `lib/esl`, so you don't need to ship `vendor/` for the SDK.
+Commit `composer.json`, `composer.lock` and `lib/esl` with your plugin. Ship `lib/esl` with your plugin; you don't need to ship `vendor/` for the SDK. Don't edit the files in `lib/esl`; `composer sdk:sync` replaces them on every update.
 
 ### 2. Get your store's public key
 
-The SDK uses the store's public key to check that licenses really come from your store. There are two ways to give it.
+The SDK uses the store's public key to check that licenses really come from your store.
 
-**A bundled key ID (simplest).** The SDK ships the public keys of ESL stores as files in `lib/esl/keys`, each with a permanent ID such as `esl_pk_001`. If the store owner gives you an ID, that's all you need: use it as `public_key_id` in step 4. Nothing to paste.
+Ask your store owner for the public key ID, for example `esl_pk_001`. You will use this ID in step 4. The SDK includes the matching public key in `lib/esl/keys`, so you don't need to paste a key into your plugin.
 
-**Your own copy of the key.** If the store owner gives you the key itself, or you prefer to keep it in your plugin, paste it into your main plugin file as a constant and use it as `public_key` in step 4:
+#### Using your own copy of the key (optional)
+
+If the store owner gives you the key itself, or you prefer to keep it in your plugin, paste it into your main plugin file as a constant before the licensing initialization:
 
 ```php
 const ACME_CHIRP_PUBLIC_KEY = <<<'PEM'
@@ -65,9 +74,9 @@ MIIBIjANBgkqhkiG9w0BAQEFAAOCAQ8AMIIBCgKCAQEA...
 PEM;
 ```
 
-It's public, so it's fine to include in your plugin's code. Use your plugin's prefix in the name, as WordPress recommends.
+Replace the example with your store's complete public key. It's public, so it's fine to include in your plugin's code. Use your plugin's prefix in the name.
 
-Use one or the other, never both.
+Use either the key ID or the public key, never both. If you have a bundled key ID, skip this optional example and continue to step 3.
 
 ### 3. Point the plugin header at your store
 
@@ -78,15 +87,17 @@ Add an `Update URI` line, set to your store URL, to the comment at the top of yo
  * Plugin Name: Acme Chirp
  * Version:     1.0.0
  * Text Domain: acme-chirp
+ * Requires at least: 5.8
+ * Requires PHP: 8.1
  * Update URI:  https://store.example.com/
  */
 ```
 
-`Update URI` tells WordPress that updates for this plugin come from your store, not from WordPress.org. Without it, WordPress won't offer your updates.
+`Update URI` keeps your plugin from being mistaken for a WordPress.org plugin and lets the SDK connect WordPress's update checks to your store. Replace the example URL with your store's HTTPS address. Without the `Update URI` header, the standard integration shown here won't offer updates from your store.
 
 ### 4. Register the plugin
 
-Add this to your main plugin file, using your plugin's prefix in the function name:
+Add this to your main plugin file, using your plugin's prefix in the function name. Replace the product ID, vendor and public key ID with your own values:
 
 ```php
 function acme_chirp_license() {
@@ -102,7 +113,9 @@ function acme_chirp_license() {
 acme_chirp_license();
 ```
 
-If you pasted the key in step 2, use `'public_key' => ACME_CHIRP_PUBLIC_KEY,` in place of the `public_key_id` line.
+If you're [using your own copy of the key](#using-your-own-copy-of-the-key-optional), use `'public_key' => ACME_CHIRP_PUBLIC_KEY,` in place of the `public_key_id` line.
+
+That's it. Go to **Plugins**, click **License** under your plugin, and activate a test key.
 
 How it works:
 
@@ -111,11 +124,11 @@ How it works:
 - Keeping it inside a function means your plugin adds no global variables.
 - If a required setting is missing or invalid, `register()` throws an error with a message saying what to fix (see [Troubleshooting](#troubleshooting)). It never returns `null`.
 
-That's it. Go to **Plugins**, click **License** under your plugin, and activate a test key.
-
-[`examples/acme-chirp`](examples/acme-chirp) is a complete plugin set up this way.
+[`examples/acme-chirp`](examples/acme-chirp) is a complete plugin set up this way. If you prefer using classes, see [Advanced integration: using a class](#advanced-integration-using-a-class) after the next section.
 
 ## Checking the license in your code
+
+The SDK handles licensing and updates. Your plugin decides which features require a valid license. For example, use this check before enabling a premium feature:
 
 ```php
 if (acme_chirp_license()->is_license_valid()) {
@@ -197,7 +210,7 @@ final class License
 }
 ```
 
-If you pasted the key in step 2, use `'public_key' => \ACME_CHIRP_PUBLIC_KEY,` in place of the `public_key_id` line.
+If you're [using your own copy of the key](#using-your-own-copy-of-the-key-optional), use `'public_key' => \ACME_CHIRP_PUBLIC_KEY,` in place of the `public_key_id` line.
 
 Then load the class and initialize it in your main plugin file, `acme-chirp.php`, instead of adding the function from step 4:
 
@@ -207,6 +220,8 @@ Then load the class and initialize it in your main plugin file, `acme-chirp.php`
  * Plugin Name: Acme Chirp
  * Version:     1.0.0
  * Text Domain: acme-chirp
+ * Requires at least: 5.8
+ * Requires PHP: 8.1
  * Update URI:  https://store.example.com/
  */
 
@@ -277,18 +292,34 @@ The output is the public key to paste into your plugin. One public key is used f
 | `update_uri` | The `Update URI` header | Overrides the header | `'https://store.example.com/'` |
 | `option_key` | `{vendor}_{slug}_license`, for example `acme_acme_chirp_license` | The WordPress option the license is saved in. Only needed when moving an existing plugin that used another name | `'acme_chirp_license'` |
 
+## Before releasing your plugin
+
+- [ ] Run `composer sdk:sync` and include `lib/esl/` in the release ZIP.
+- [ ] Check the product ID, vendor, public key ID (or public key), plugin slug and store URL.
+- [ ] Install the ZIP on a clean WordPress site that your store can reach and activate a test license.
+- [ ] Check that premium features are available with a valid license and that your plugin behaves as intended without one.
+- [ ] Test deactivation, reactivation and renewal, and check what happens if the store is temporarily unavailable.
+- [ ] Increase the version in your plugin header and test updating from an older version through **Dashboard → Updates**.
+
 ## Updating the SDK
 
-Run the same two commands again, then release your plugin:
+If you're working on a fresh copy of an existing project with a `composer.lock` file, restore its development dependencies first:
+
+```bash
+composer install --dev
+composer sdk:sync
+```
+
+When you want to upgrade the SDK to a newer version allowed by your `composer.json`, run:
 
 ```bash
 composer update devuri/esl-license-sdk
 composer sdk:sync
 ```
 
-Your code doesn't change.
+Your integration code doesn't need to change for this update. Commit the updated `composer.lock` and `lib/esl`, run through the release checklist, then release your plugin.
 
-While the SDK's version is below 1.0, `^0.2` only takes 0.2.x releases. To move to a 0.3 release, change it to `^0.3` in your `composer.json` first.
+Composer updates the SDK within the version constraint in your `composer.json`. For example, `^0.2` allows 0.2.x releases but not 0.3. To move to a 0.3 release, change that constraint to `^0.3` first, then run the update. Use the constraint appropriate for the version Composer installed.
 
 ## Troubleshooting
 
@@ -304,5 +335,6 @@ While the SDK's version is below 1.0, `^0.2` only takes 0.2.x releases. To move 
 | Activation fails with *invalid signed response* | The public key doesn't match the store's signing key, or the folder name doesn't match the product's slug | Check the key against the Diagnostics fingerprint, and check the slug |
 | Activation fails with *must use HTTPS* | The store URL starts with `http://` | Use the store's `https://` address |
 | No updates appear | WordPress checks for updates about twice a day | **Dashboard → Updates → Check again**. Also check that `Update URI` is your store's address and that the license is active |
-| `composer sdk:sync` fails because the `esl-sdk` command isn't found | The SDK isn't downloaded yet | Run `composer update devuri/esl-license-sdk` first |
-| `composer sdk:sync` says `refusing to replace lib/esl` | `lib/esl` contains files that aren't the SDK, or folders other than `keys` | Move your own files out of `lib/esl` |
+| Composer cannot find the `esl-sdk` command | The development dependency isn't installed | If the SDK is already listed in `composer.json`, run `composer install --dev`. Otherwise, follow step 1 |
+| Composer says it cannot update only some packages without a lock file | The project has no `composer.lock` yet | Run `composer update` to create one, then `composer sdk:sync` |
+| The SDK installer says `refusing to replace lib/esl` | `lib/esl` contains files that aren't the SDK, or folders other than `keys` | Move your own files out of `lib/esl` |
