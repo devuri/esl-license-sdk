@@ -9,6 +9,8 @@ Once added, your plugin gets:
 - updates from your store in **Dashboard → Updates**, like any other plugin, downloaded only for valid licenses and checked for integrity before installing;
 - one call to check whether the license is valid, so you can turn premium features on and off.
 
+>  **Important** you can use the Basic WordPress Plugin tempate https://github.com/devuri/wp-basic-plugin
+
 ## Before you start
 
 You need:
