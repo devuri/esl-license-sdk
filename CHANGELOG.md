@@ -1,5 +1,16 @@
 # Changelog
 
+## [0.3.0](https://github.com/devuri/esl-license-sdk/compare/v0.2.0...v0.3.0) (2026-12-20)
+
+
+### ⚠ BREAKING CHANGES
+
+* verify signed site activation and clear removed sites
+
+### Features
+
+* verify signed site activation and clear removed sites ([a7f2314](https://github.com/devuri/esl-license-sdk/commit/a7f2314ea362bb8d73ee763a757da995eb69bfbc))
+
 ## [0.2.0](https://github.com/devuri/esl-license-sdk/compare/v0.1.1...v0.2.0) (2026-12-18)
 
 
