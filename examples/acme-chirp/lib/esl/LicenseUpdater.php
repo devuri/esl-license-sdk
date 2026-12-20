@@ -125,6 +125,10 @@ final class LicenseUpdater
             return $update;
         }
 
+        // Keep stored license state current so a site removed in the store's
+        // customer portal stops reporting an active license.
+        $this->sdk->refresh_license_status();
+
         $response = $this->check_update(false);
 
         if ( ! $response['success']) {

@@ -2,7 +2,7 @@
 
 Internals for people who maintain the SDK. Plugin developers only need the [README](README.md).
 
-The SDK is ported from the ESL plugin's own client (ESL 0.39.0), which remains the reference implementation. Server protocol, REST routes, stored data, RSA signature verification and package delivery are unchanged, and the test suite compares the SDK with ESL's client.
+The SDK is ported from the ESL plugin's own client, which remains the reference implementation for the server protocol. SDK 0.3.0 matches the protocol of ESL 0.47.3: REST routes, stored data, RSA signature verification (the signed fields are `status|expires_at|instance_id|product_slug|is_activated`) and package delivery. Earlier ESL servers sign only the first four fields, so their responses fail verification. The test suite compares the SDK with ESL's client.
 
 ## All settings
 
@@ -26,7 +26,7 @@ The plugin name, text domain and `Update URI` come from the plugin header; the s
 Plugins never reference SDK classes: `init.php` loads them and returns the entry point.
 
 - A copy installed with `esl-sdk install`, directly or through Composer, lives in the **plugin's own namespace**, so it never shares a class with another plugin.
-- A copy taken as-is from a release keeps its **release namespace** (`ESL\SDK\V0_2_0` for 0.2.0). Plugins bundling different releases never share a class name; plugins bundling the same release load its classes once, and the copies are identical.
+- A copy taken as-is from a release keeps its **release namespace** (`ESL\SDK\V0_3_0` for 0.3.0). Plugins bundling different releases never share a class name; plugins bundling the same release load its classes once, and the copies are identical.
 - The SDK defines no global functions, constants or classes.
 
 Never ship a plugin built against an untagged SDK, and never edit a bundled copy.
@@ -46,7 +46,7 @@ Composer can fetch and version the SDK during development. It plays no part at r
 ```json
 {
     "name": "acme/chirp",
-    "require-dev": { "devuri/esl-license-sdk": "^0.2" },
+    "require-dev": { "devuri/esl-license-sdk": "^0.3" },
     "scripts": {
         "sdk:sync": "esl-sdk install lib/esl"
     }
@@ -131,16 +131,16 @@ No WordPress installation, database, web server or ESL server is involved.
 
 Versions and tags come from release-please, from the commit messages merged to `main`. The SDK's versions start at 0.1.0. While they are below 1.0 (see `release-please-config.json`):
 
-- `fix:` and `feat:` give a patch release (0.2.0 → 0.2.1);
-- a breaking change, `feat!:` or a `BREAKING CHANGE:` footer, gives a minor release (0.2.0 → 0.3.0).
+- `fix:` and `feat:` give a patch release (0.3.0 → 0.3.1);
+- a breaking change, `feat!:` or a `BREAKING CHANGE:` footer, gives a minor release (0.3.0 → 0.4.0).
 
 `LicenseSDK::SDK_VERSION` and the release namespace are in the code, and release-please doesn't change them. They must equal the version release-please is about to release:
 
 1. Make the change in `lib/esl/` (a code change, or a new key file; see [Adding a key](#adding-a-key)).
-2. Set `LicenseSDK::SDK_VERSION` to the next version, and replace the release namespace to match (for example `V0_2_0` → `V0_2_1`) throughout `lib/` and `tests/`. Do this in the change itself or on release-please's release PR, before that PR is merged.
+2. Set `LicenseSDK::SDK_VERSION` to the next version, and replace the release namespace to match (for example `V0_3_0` → `V0_3_1`) throughout `lib/` and `tests/`. Do this in the change itself or on release-please's release PR, before that PR is merged.
 3. Run the tests; they fail if the namespace and version disagree.
 4. Update the example: set the version in the path repository in `examples/acme-chirp/composer.json` to the new version, then run `php ../../bin/esl-sdk install lib/esl` in `examples/acme-chirp`.
-5. Merge release-please's release PR. It tags the release (`v0.2.1`) and writes the changelog. Releases are immutable; a fix is a new version.
+5. Merge release-please's release PR. It tags the release (`v0.3.1`) and writes the changelog. Releases are immutable; a fix is a new version.
 
 Every release needs a new release namespace, even one that only adds a key file. Plugins bundling different releases must never share a class name.
 
@@ -152,3 +152,5 @@ Every release needs a new release namespace, even one that only adds a key file.
 - The environment adapter also provides the clock and client address, so the endpoints are testable with a frozen clock. Unused adapter methods (`adminUrl()`, `TransientStorageInterface::put()`) were left out.
 - The two calls to ESL's `esl_log_error()` (undefined outside ESL) write the same log line through the SDK. The `esl_error_logged` action is not fired.
 - `PingbackHelper` is inlined; route IDs are unchanged.
+- `refresh_license_status()` is public because `LicenseUpdater` calls it at the start of each update check; in ESL's client it is private.
+- The error message map uses the server's `esl_rate_limited` code and has messages for `activation_failed`, `deactivation_failed`, `server_config_error` and `product_configuration_error`. The unused `rate_limited` and `activation_locked` entries are gone.

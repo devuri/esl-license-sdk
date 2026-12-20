@@ -9,7 +9,7 @@
  * remains the reference implementation.
  */
 
-namespace ESL\SDK\V0_2_0;
+namespace ESL\SDK\V0_3_0;
 
 use WP_Error;
 
@@ -124,6 +124,10 @@ final class LicenseUpdater
         if ( ! $this->sdk->is_update_ready()) {
             return $update;
         }
+
+        // Keep stored license state current so a site removed in the store's
+        // customer portal stops reporting an active license.
+        $this->sdk->refresh_license_status();
 
         $response = $this->check_update(false);
 

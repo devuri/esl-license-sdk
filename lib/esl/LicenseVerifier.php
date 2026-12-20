@@ -15,7 +15,7 @@ declare(strict_types=1);
  * documentation in this repository for full details.
  */
 
-namespace ESL\SDK\V0_2_0;
+namespace ESL\SDK\V0_3_0;
 
 use OpenSSLAsymmetricKey;
 
@@ -105,7 +105,10 @@ final class LicenseVerifier
      * uses 'license_status' while the client stores it as 'status' -- this
      * method reads 'status' and maps it to the correct canonical position.
      *
-     * Format: {status}|{expires_at}|{instance_id}|{product_slug}
+     * Format: {status}|{expires_at}|{instance_id}|{product_slug}|{is_activated}
+     *
+     * is_activated is "1" only when the stored value is boolean true; anything
+     * else, including a missing value, is "0".
      *
      * @since 0.16.0
      *
@@ -120,6 +123,7 @@ final class LicenseVerifier
             (string) ($license_data['expires_at']   ?? ''),
             (string) ($license_data['instance_id']  ?? ''),
             (string) ($license_data['product_slug'] ?? ''),
+            true === ($license_data['is_activated'] ?? null) ? '1' : '0',
         ]);
     }
 

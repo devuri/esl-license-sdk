@@ -9,7 +9,7 @@
  * remains the reference implementation.
  */
 
-namespace ESL\SDK\V0_2_0;
+namespace ESL\SDK\V0_3_0;
 
 use WP_Error;
 use WP_REST_Request;

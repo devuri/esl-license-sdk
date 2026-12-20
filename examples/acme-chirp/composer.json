@@ -7,7 +7,7 @@
         "php": ">=8.1"
     },
     "require-dev": {
-        "devuri/esl-license-sdk": "^0.2"
+        "devuri/esl-license-sdk": "^0.3"
     },
     "repositories": [
         {
@@ -19,7 +19,7 @@
             "options": {
                 "symlink": false,
                 "versions": {
-                    "devuri/esl-license-sdk": "0.2.0"
+                    "devuri/esl-license-sdk": "0.3.0"
                 }
             }
         }

@@ -9,7 +9,7 @@ declare(strict_types=1);
  * with the ModernTemplate design (the one ESL itself uses) merged in.
  */
 
-namespace ESL\SDK\V0_2_0;
+namespace ESL\SDK\V0_3_0;
 
 \defined('ABSPATH') || exit;
 
@@ -333,27 +333,18 @@ class LicensePage
      */
     protected function render_activation_status(array $license_data): void
     {
-        if ( ! isset($license_data['is_activated'])) {
+        if (true !== ($license_data['is_activated'] ?? null)) {
             return;
         }
-
-        $is_activated = (bool) $license_data['is_activated'];
 
         ?>
         <div class="esl-detail-item">
             <span class="esl-detail-label"><?php esc_html_e('This Site', 'easy-software-license'); ?></span>
             <span class="esl-detail-value">
-                <?php if ($is_activated) { ?>
-                    <span class="esl-site-status esl-site-status--active">
-                        <span class="esl-site-dot"></span>
-                        <?php esc_html_e('Activated', 'easy-software-license'); ?>
-                    </span>
-                <?php } else { ?>
-                    <span class="esl-site-status esl-site-status--inactive">
-                        <span class="esl-site-dot"></span>
-                        <?php esc_html_e('Not activated', 'easy-software-license'); ?>
-                    </span>
-                <?php } ?>
+                <span class="esl-site-status esl-site-status--active">
+                    <span class="esl-site-dot"></span>
+                    <?php esc_html_e('Activated', 'easy-software-license'); ?>
+                </span>
             </span>
         </div>
         <?php
@@ -912,6 +903,11 @@ class LicensePage
         if ($response['success']) {
             if ($this->sdk->is_license_valid()) {
                 $this->set_admin_notice('success', __('License status refreshed.', 'easy-software-license'));
+            } elseif ('' === (string) ($this->sdk->get_license_data()['license_key'] ?? '')) {
+                $this->set_admin_notice(
+                    'warning',
+                    __('This site is no longer activated for this license, so it has been removed from this site. Enter your license key to activate it again.', 'easy-software-license')
+                );
             } else {
                 $license_data = $this->sdk->get_license_data();
                 $status       = $license_data['status'] ?? 'unknown';
@@ -1784,7 +1780,6 @@ class LicensePage
             }
 
             .esl-modern-root .esl-site-status--active  { color: var(--esl-success); }
-            .esl-modern-root .esl-site-status--inactive { color: var(--esl-text-muted); }
 
             .esl-modern-root .esl-site-dot {
                 width: 8px;

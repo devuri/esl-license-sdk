@@ -18,7 +18,7 @@
  * once. This file defines no global functions, constants or classes.
  */
 
-namespace ESL\SDK\V0_2_0;
+namespace ESL\SDK\V0_3_0;
 
 \defined('ABSPATH') || exit;
 

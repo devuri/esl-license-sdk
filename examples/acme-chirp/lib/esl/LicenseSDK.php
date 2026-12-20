@@ -10,7 +10,7 @@
  */
 
 /*
- * The namespace is internal. Each release has its own (ESL\SDK\V0_2_0 for 0.2.0)
+ * The namespace is internal. Each release has its own (ESL\SDK\V0_3_0 for 0.3.0)
  * and `esl-sdk install` replaces it with a plugin-specific one, so plugins that
  * bundle different SDK copies never share a class name. Plugins load the SDK
  * through init.php and never reference this namespace.
@@ -39,9 +39,9 @@ class LicenseSDK
     public const API_NAMESPACE = 'esl/v1';
 
     /**
-     * SDK release. The release namespace (ESL\SDK\V0_2_0) must match it.
+     * SDK release. The release namespace (ESL\SDK\V0_3_0) must match it.
      */
-    public const SDK_VERSION = '0.2.0';
+    public const SDK_VERSION = '0.3.0';
 
     // -------------------------------------------------------------------------
     // Phase 1: Error resolution maps
@@ -76,8 +76,11 @@ class LicenseSDK
         'invalid_instance_id'        => 'Invalid client identifier. Please reinstall the plugin or contact support.',
         'missing_product'            => 'Product configuration error. Please contact support.',
         'missing_params'             => 'Missing required information. Please try again.',
-        'rate_limited'               => 'Too many requests. Please wait a few minutes and try again.',
-        'activation_locked'          => 'Activations temporarily locked due to unusual activity. Please try again in an hour.',
+        'activation_failed'          => 'The license server could not activate this site. Please try again.',
+        'deactivation_failed'        => 'The license server could not deactivate this site. Please try again.',
+        'server_config_error'        => 'The license server is not configured correctly. Please contact support.',
+        'product_configuration_error' => 'Product configuration error. Please contact support.',
+        'esl_rate_limited'           => 'Too many requests. Please wait a few minutes and try again.',
         'http_error'                 => 'Could not connect to the license server. Please check your internet connection.',
         'invalid_response'           => 'Received an invalid response from the license server. Please try again later.',
     ];
@@ -1197,6 +1200,7 @@ class LicenseSDK
                 'expires_at'       => $response_data['expires_at'] ?? '',
                 'seat_limit'       => $response_data['seat_limit'] ?? null,
                 'seats_used'       => $response_data['seats_used'] ?? null,
+                'is_activated'     => true === ($response_data['is_activated'] ?? null),
                 'activated_at'     => $this->env->currentTime('mysql'),
                 // heartbeat_secret is a server-issued token used to authenticate
                 // outbound heartbeat requests. Stored separately from license_key
@@ -1242,6 +1246,11 @@ class LicenseSDK
     /**
      * Check the current license status.
      *
+     * When the verified response says this site is not activated (for example
+     * it was removed in the store's customer portal), stored license data is
+     * cleared so the site becomes unlicensed. Any unsuccessful or unverified
+     * response leaves stored data unchanged.
+     *
      * @return array Normalized response with 'success', 'error', 'code', 'data'
      */
     public function status(): array
@@ -1257,6 +1266,15 @@ class LicenseSDK
         // Update stored license data with fresh status
         if ($response['success'] && null !== $this->option_key) {
             $response_data = $this->extract_response_data($response);
+
+            if (true !== ($response_data['is_activated'] ?? null)) {
+                $this->delete_license_data();
+                $this->clear_cache();
+                $this->set_license_key('');
+
+                return $response;
+            }
+
             $current = $this->get_license_data();
 
             $this->save_license_data([
@@ -1266,7 +1284,7 @@ class LicenseSDK
                 'seat_limit'      => $response_data['seat_limit'] ?? $current['seat_limit'],
                 'seats_used'      => $response_data['seats_used'] ?? $current['seats_used'],
                 'seats_available' => $response_data['seats_available'] ?? null,
-                'is_activated'    => $response_data['is_activated'] ?? null,
+                'is_activated'    => true,
                 'can_update'      => $response_data['can_update'] ?? $current['can_update'] ?? true,
                 'can_download'    => $response_data['can_download'] ?? $current['can_download'] ?? true,
                 'signed_token'    => $response_data['signed_token'],
@@ -1284,6 +1302,38 @@ class LicenseSDK
     public function ping(): array
     {
         return $this->status();
+    }
+
+    /**
+     * Refresh stored license state from the server.
+     *
+     * Called during WordPress update checks. Uses the same verification
+     * lifecycle as the license page refresh. Failures leave stored data as it
+     * was; a verified "not activated" response clears it through status().
+     */
+    public function refresh_license_status(): void
+    {
+        if (null === $this->option_key) {
+            return;
+        }
+
+        $license_key = (string) ($this->product['license_key'] ?? '');
+
+        if ('' === $license_key) {
+            return;
+        }
+
+        $verification = $this->prepare_verification($license_key);
+
+        if ( ! $verification['success']) {
+            return;
+        }
+
+        try {
+            $this->status();
+        } finally {
+            $this->finish_verification();
+        }
     }
 
 
@@ -1381,7 +1431,7 @@ class LicenseSDK
     }
 
     /**
-     * Check if license is active and not expired.
+     * Check if license is active, activated on this site, and not expired.
      *
      * Verifies the server-issued signed_token stored alongside the license data.
      * A missing signature or tampered wp_options record fails closed.
@@ -1397,6 +1447,10 @@ class LicenseSDK
         }
 
         if ('active' !== $data['status']) {
+            return false;
+        }
+
+        if (true !== $data['is_activated']) {
             return false;
         }
 
@@ -1544,18 +1598,6 @@ class LicenseSDK
                 __('Your %1$s license has reached its activation limit (%2$d sites). Deactivate unused sites or upgrade your license.', $this->text_domain),
                 $this->env->escHtml($this->product['name'] ?: $this->product['slug']),
                 $seat_limit
-            );
-
-            $this->render_notice('info', $message, true);
-        }
-
-        // Not activated warning (if we know activation status)
-        if (false === $license_data['is_activated'] && $this->is_license_valid()) {
-            $message = sprintf(
-                // translators: 1: Plugin name, 2: URL to license settings page
-                __('%1$s license is valid but not activated on this site. <a href="%2$s">Activate now</a>.', $this->text_domain),
-                $this->env->escHtml($this->product['name'] ?: $this->product['slug']),
-                $this->env->escUrl(admin_url('admin.php?page=' . $this->product['admin_slug']))
             );
 
             $this->render_notice('info', $message, true);
@@ -2283,6 +2325,7 @@ class LicenseSDK
             'expires_at'   => (string) ($data['expires_at'] ?? ''),
             'instance_id'  => $instance_id,
             'product_slug' => $product_slug,
+            'is_activated' => $data['is_activated'] ?? null,
             'signed_token' => $data['signed_token'] ?? '',
         ];
 
