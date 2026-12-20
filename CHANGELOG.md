@@ -1,5 +1,16 @@
 # Changelog
 
+## [0.2.0](https://github.com/devuri/esl-license-sdk/compare/v0.1.1...v0.2.0) (2026-12-18)
+
+
+### ⚠ BREAKING CHANGES
+
+* the SDK version is now 0.2.0 and its release namespace is ESL\SDK\V0_2_0. Plugins requiring devuri/esl-license-sdk "^1.0" must change the constraint to "^0.2", then run composer sdk:sync.
+
+### Features
+
+* bundle store public keys and resolve them by public_key_id ([9e9ec29](https://github.com/devuri/esl-license-sdk/commit/9e9ec29c96350a12b66e7efae0fdd79b3a2175f5))
+
 ## [0.1.1](https://github.com/devuri/esl-license-sdk/compare/v0.1.0...v0.1.1) (2026-12-17)
 
 
