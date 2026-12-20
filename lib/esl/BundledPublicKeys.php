@@ -10,7 +10,7 @@
  * key means adding a file; nothing here lists the keys.
  */
 
-namespace ESL\SDK\V0_2_0;
+namespace ESL\SDK\V0_3_0;
 
 use InvalidArgumentException;
 
