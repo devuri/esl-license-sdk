@@ -1,5 +1,16 @@
 # Changelog
 
+## [0.4.0](https://github.com/devuri/esl-license-sdk/compare/v0.3.0...v0.4.0) (2026-12-26)
+
+
+### ⚠ BREAKING CHANGES
+
+* register() no longer accepts product_id; products are named by their slug (plugin folder, or the slug setting). Requires an  ESL 0.64.0+ store. prepare_verification() and finish_verification() are removed. account_url and support_url defaults changed.
+
+### Features
+
+* match ESL 0.64.0: slug identity and domain-checked updates ([f88334e](https://github.com/devuri/esl-license-sdk/commit/f88334e265b723fabb58deac44af72052b0c058c))
+
 ## [0.3.0](https://github.com/devuri/esl-license-sdk/compare/v0.2.0...v0.3.0) (2026-12-20)
 
 
