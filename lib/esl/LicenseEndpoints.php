@@ -5,11 +5,11 @@
  *
  * Inbound REST routes the ESL server calls: the domain-verification ping and the heartbeat.
  *
- * Ported from the Easy Software License plugin's client (ESL 0.39.0), which
+ * Ported from the Easy Software License plugin's client (matches ESL 0.64.0), which
  * remains the reference implementation.
  */
 
-namespace ESL\SDK\V0_3_0;
+namespace ESL\SDK\V0_4_0;
 
 use WP_Error;
 use WP_REST_Request;
@@ -28,7 +28,7 @@ final class LicenseEndpoints
     private HooksInterface $hooks;
 
     /**
-     * md5(product_slug . product_id); the server builds the same id.
+     * md5('esl-route|' . product_slug): LicenseSDK::route_id_for(); the server builds the same id.
      */
     private string $route_id;
 
@@ -48,8 +48,9 @@ final class LicenseEndpoints
     /**
      * Register the REST API pingback endpoint for domain verification.
      *
-     * This endpoint is called by the license server during activation/deactivation
-     * to verify that the requesting site owns the domain.
+     * The license server calls this endpoint before it answers each request in
+     * LicenseSDK::DOMAIN_CHECKED_ENDPOINTS (activation, license check, deactivation,
+     * package authorization) to verify that the requesting site owns the domain.
      *
      * NOTE: This is NOT for health checks. See register_heartbeat_route() for that.
      *
@@ -76,7 +77,7 @@ final class LicenseEndpoints
      * with activated licenses are still reachable and operational.
      *
      * NOTE: This is separate from the pingback endpoint used for domain
-     * verification during activation/deactivation.
+     * verification (LicenseSDK::DOMAIN_CHECKED_ENDPOINTS).
      *
      * CHANGED in v0.14.0: Uses can_handle_heartbeat() instead of __return_true.
      *
@@ -112,8 +113,8 @@ final class LicenseEndpoints
             return $limited;
         }
 
-        $submitted_key = $this->env->sanitizeTextField($request->get_param('license_key') ?? '');
-        $submitted_id  = $request->get_param('product_id') ?? '';
+        $submitted_key  = $this->env->sanitizeTextField($request->get_param('license_key') ?? '');
+        $submitted_slug = $request->get_param('product_slug');
 
         $stored = $this->sdk->get_pingback_transient();
 
@@ -121,8 +122,9 @@ final class LicenseEndpoints
             false === $stored
             || ! \is_array($stored)
             || empty($stored['license_key'])
-            || empty($stored['product_id'])
+            || empty($stored['product_slug'])
             || ! \is_string($stored['license_key'])
+            || ! \is_string($stored['product_slug'])
         ) {
             return $this->sdk_permission_error(
                 'not_initialized',
@@ -139,7 +141,7 @@ final class LicenseEndpoints
             );
         }
 
-        if ( ! self::validate_product_id((int) $stored['product_id'], $submitted_id)) {
+        if ( ! self::slug_matches($stored['product_slug'], $submitted_slug)) {
             return $this->sdk_permission_error(
                 'invalid_product',
                 'Invalid Product',
@@ -227,14 +229,7 @@ final class LicenseEndpoints
             );
         }
 
-        $instance_id = $this->sdk->get_instance_id();
-        $product_id  = (int) $this->sdk->get_product()['id'];
-
-        $expected_signature = hash_hmac(
-            'sha256',
-            $timestamp . "\n" . $product_id . "\n" . $instance_id,
-            $heartbeat_secret
-        );
+        $expected_signature = $this->heartbeat_signature($timestamp, $heartbeat_secret);
 
         if ( ! hash_equals($expected_signature, (string) $signature)) {
             return $this->sdk_permission_error(
@@ -245,7 +240,6 @@ final class LicenseEndpoints
         }
 
         $submitted_slug = $this->env->sanitizeTextField($request->get_param('product_slug') ?? '');
-        $submitted_id   = $request->get_param('product_id') ?? '';
 
         if ('' === $submitted_slug) {
             return $this->sdk_permission_error(
@@ -255,26 +249,10 @@ final class LicenseEndpoints
             );
         }
 
-        if ('' === (string) $submitted_id) {
-            return $this->sdk_permission_error(
-                'missing_product_id',
-                'Product ID is required',
-                400
-            );
-        }
-
-        if ( ! hash_equals((string) $this->sdk->get_product()['slug'], $submitted_slug)) {
+        if ( ! self::slug_matches((string) $this->sdk->get_product()['slug'], $submitted_slug)) {
             return $this->sdk_permission_error(
                 'invalid_product_slug',
                 'Product slug does not match',
-                403
-            );
-        }
-
-        if ( ! hash_equals((string) $product_id, (string) ((int) $submitted_id))) {
-            return $this->sdk_permission_error(
-                'invalid_product',
-                'Product ID does not match',
                 403
             );
         }
@@ -285,7 +263,7 @@ final class LicenseEndpoints
     /**
      * Handle incoming pingback requests from the license server.
      *
-     * CHANGED in v0.9.0: Now expects numeric product_id in body (not slug).
+     * The store's ping body names the product by product_slug.
      *
      * @param WP_REST_Request $request The REST request
      *
@@ -293,8 +271,8 @@ final class LicenseEndpoints
      */
     public function handle_ping(WP_REST_Request $request): WP_REST_Response
     {
-        $submitted_key = $this->env->sanitizeTextField($request->get_param('license_key') ?? '');
-        $submitted_id  = $request->get_param('product_id') ?? '';
+        $submitted_key  = $this->env->sanitizeTextField($request->get_param('license_key') ?? '');
+        $submitted_slug = $request->get_param('product_slug');
 
         $stored = $this->sdk->get_pingback_transient();
 
@@ -312,8 +290,9 @@ final class LicenseEndpoints
         if (
             ! \is_array($stored)
             || empty($stored['license_key'])
-            || empty($stored['product_id'])
+            || empty($stored['product_slug'])
             || ! \is_string($stored['license_key'])
+            || ! \is_string($stored['product_slug'])
         ) {
             return new WP_REST_Response(
                 [
@@ -336,7 +315,7 @@ final class LicenseEndpoints
             );
         }
 
-        if ( ! self::validate_product_id((int) $stored['product_id'], $submitted_id)) {
+        if ( ! self::slug_matches($stored['product_slug'], $submitted_slug)) {
             return new WP_REST_Response(
                 [
                     'ok'      => false,
@@ -348,11 +327,11 @@ final class LicenseEndpoints
         }
 
         return new WP_REST_Response([
-            'ok'          => true,
-            'code'        => 'valid',
-            'status'      => 'valid', // Backward compatibility
-            'product_id'  => (int) $stored['product_id'],
-            'instance_id' => $this->sdk->get_instance_id(),
+            'ok'           => true,
+            'code'         => 'valid',
+            'status'       => 'valid',
+            'product_slug' => $stored['product_slug'],
+            'instance_id'  => $this->sdk->get_instance_id(),
         ]);
     }
 
@@ -370,7 +349,7 @@ final class LicenseEndpoints
      * AUTHENTICATION (added v0.10.4):
      * The server must include two headers on every heartbeat request:
      *   X-ESL-Timestamp: <unix seconds>
-     *   X-ESL-Signature: hex(HMAC-SHA256(timestamp . "\n" . product_id . "\n" . instance_id, heartbeat_secret))
+     *   X-ESL-Signature: hex(HMAC-SHA256(timestamp . "\n" . product_slug . "\n" . instance_id, heartbeat_secret))
      *
      * The heartbeat_secret is issued by the server during activation (response field
      * `heartbeat_secret`) and stored by the client alongside the license data. This
@@ -381,7 +360,7 @@ final class LicenseEndpoints
      * before this handler is reached.
      *
      * NOTE: This is separate from handle_ping() which is used for domain
-     * verification during activation/deactivation.
+     * verification (LicenseSDK::DOMAIN_CHECKED_ENDPOINTS).
      *
      * @since 0.10.3
      *
@@ -480,14 +459,7 @@ final class LicenseEndpoints
         }
 
         // 4. Verify HMAC signature
-        $instance_id = $this->sdk->get_instance_id();
-        $product_id  = (int) $this->sdk->get_product()['id'];
-
-        $expected_signature = hash_hmac(
-            'sha256',
-            $timestamp . "\n" . $product_id . "\n" . $instance_id,
-            $heartbeat_secret
-        );
+        $expected_signature = $this->heartbeat_signature($timestamp, $heartbeat_secret);
 
         if ( ! hash_equals($expected_signature, $signature)) {
             return new WP_REST_Response(
@@ -500,9 +472,8 @@ final class LicenseEndpoints
             );
         }
 
-        // 5. Validate product slug and ID from request body
+        // 5. Validate the product slug from the request body
         $submitted_slug = $this->env->sanitizeTextField($request->get_param('product_slug') ?? '');
-        $submitted_id   = $request->get_param('product_id') ?? '';
 
         if (empty($submitted_slug)) {
             return new WP_REST_Response(
@@ -515,34 +486,12 @@ final class LicenseEndpoints
             );
         }
 
-        if (empty($submitted_id)) {
-            return new WP_REST_Response(
-                [
-                    'ok'      => false,
-                    'code'    => 'missing_product_id',
-                    'message' => 'Product ID is required',
-                ],
-                400
-            );
-        }
-
-        if ( ! hash_equals($this->sdk->get_product()['slug'], $submitted_slug)) {
+        if ( ! self::slug_matches((string) $this->sdk->get_product()['slug'], $submitted_slug)) {
             return new WP_REST_Response(
                 [
                     'ok'      => false,
                     'code'    => 'invalid_product_slug',
                     'message' => 'Product slug does not match',
-                ],
-                403
-            );
-        }
-
-        if ( ! hash_equals((string) $product_id, (string) ((int) $submitted_id))) {
-            return new WP_REST_Response(
-                [
-                    'ok'      => false,
-                    'code'    => 'invalid_product',
-                    'message' => 'Product ID does not match',
                 ],
                 403
             );
@@ -556,7 +505,7 @@ final class LicenseEndpoints
             'ok'             => true,
             'code'           => 'healthy',
             'message'        => 'Site is operational',
-            'product_id'     => $product_id,
+            'product_slug'   => (string) $this->sdk->get_product()['slug'],
             'license_status' => $license_data['status'] ?? 'unknown',
         ]);
     }
@@ -640,13 +589,24 @@ final class LicenseEndpoints
     }
 
     /**
-     * Product IDs match when the submitted value casts to the stored integer.
-     * Same rule as ESL's PingbackHelper::validateProductId().
+     * Whether a received product slug is the expected one (constant time).
      *
-     * @param mixed $received Submitted product ID.
+     * @param mixed $received
      */
-    private static function validate_product_id(int $expected, $received): bool
+    private static function slug_matches(string $expected, $received): bool
     {
-        return $expected === (int) $received;
+        return '' !== $expected && \is_string($received) && hash_equals($expected, $received);
+    }
+
+    /**
+     * The heartbeat signature: HMAC-SHA256(timestamp . "\n" . product_slug . "\n" . instance_id, heartbeat_secret).
+     */
+    private function heartbeat_signature(int $timestamp, string $heartbeat_secret): string
+    {
+        return hash_hmac(
+            'sha256',
+            $timestamp . "\n" . (string) $this->sdk->get_product()['slug'] . "\n" . $this->sdk->get_instance_id(),
+            $heartbeat_secret
+        );
     }
 }

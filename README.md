@@ -16,11 +16,10 @@ Once added, your plugin gets:
 You need:
 
 - **PHP 8.1** or newer and **WordPress 5.8** or newer.
-- A store running **ESL 0.47.3** or newer. Earlier stores sign licenses in a format this SDK release doesn't accept.
+- A store running **ESL 0.64.0** or newer, the release this SDK is tested against. Earlier stores identify products or sign licenses in ways this SDK release doesn't accept.
 - **[Composer](https://getcomposer.org/download/)** on your computer. It's only used while you develop; your customers don't need it.
 - From the store owner:
   - the **store URL**, for example `https://store.example.com/`;
-  - your product's **ID**, shown in the store's ESL Products admin;
   - the store's **public key ID**, such as `esl_pk_001`, if the SDK bundles the store's key; otherwise the **public key** itself, a block of text starting with `-----BEGIN PUBLIC KEY-----` (see [The store's public key](#the-stores-public-key)).
 
 Your plugin's **folder name must match the product's slug in the store**. For example, a product with the slug `acme-chirp` lives in `wp-content/plugins/acme-chirp/`. If they differ, set [`slug`](#optional-settings).
@@ -42,12 +41,12 @@ Open `composer.json`. If it doesn't have a `name`, add one, and add the `sdk:syn
 ```json
 {
     "name": "acme/chirp",
-    "require-dev": { "devuri/esl-license-sdk": "^0.3" },
+    "require-dev": { "devuri/esl-license-sdk": "^0.4" },
     "scripts": { "sdk:sync": "esl-sdk install lib/esl" }
 }
 ```
 
-Use your own company and plugin name (lowercase, with no spaces), or keep the name you already have. Keep the SDK version constraint that Composer wrote in `require-dev`; `^0.3` is only an example. If your project already has other settings or scripts, keep them and add `sdk:sync` to the existing `scripts` section.
+Use your own company and plugin name (lowercase, with no spaces), or keep the name you already have. Keep the SDK version constraint that Composer wrote in `require-dev`; `^0.4` is only an example. If your project already has other settings or scripts, keep them and add `sdk:sync` to the existing `scripts` section.
 
 Now copy the SDK into your plugin:
 
@@ -100,14 +99,13 @@ Add an `Update URI` line, set to your store URL, to the comment at the top of yo
 
 ### 4. Register the plugin
 
-Add this to your main plugin file, using your plugin's prefix in the function name. Replace the product ID, vendor and public key ID with your own values:
+Add this to your main plugin file, using your plugin's prefix in the function name. Replace the vendor and public key ID with your own values. The store knows your product by its slug, your plugin folder name, so there is no product ID to set:
 
 ```php
 function acme_chirp_license() {
     static $license;
 
     return $license ??= (require __DIR__ . '/lib/esl/init.php')->register(__FILE__, [
-        'product_id'    => 42,
         'vendor'        => 'acme',
         'public_key_id' => 'esl_pk_001',
     ]);
@@ -198,7 +196,6 @@ final class License
         return self::$instance ??= (
             require dirname($pluginFile) . '/lib/esl/init.php'
         )->register($pluginFile, [
-            'product_id'    => 42,
             'vendor'        => 'acme',
             'public_key_id' => 'esl_pk_001',
         ]);
@@ -255,12 +252,11 @@ if (\Acme\Chirp\License::get()->is_license_valid()) {
 
 | Setting | Example | What it is | Where to get it |
 | --- | --- | --- | --- |
-| `product_id` | `42` | Your product's ID in the store | The store's ESL Products admin |
 | `vendor` | `'acme'` | A short, lowercase name for you as a seller. Use the same value in all your plugins | You choose it |
 | `public_key_id` | `'esl_pk_001'` | The ID of the store's public key bundled with the SDK | The store owner |
 | *or* `public_key` | `ACME_CHIRP_PUBLIC_KEY` | The store's public key itself (PEM) | See below |
 
-Set exactly one of `public_key_id` and `public_key`.
+Set exactly one of `public_key_id` and `public_key`. The product itself is named by its slug (your folder name, or [`slug`](#optional-settings)); there is no product ID setting.
 
 ### The store's public key
 
@@ -289,8 +285,8 @@ The output is the public key to paste into your plugin. One public key is used f
 | `heartbeat` | `false` | Lets the store check, on a schedule, that the plugin is still installed and licensed on the site | `true` |
 | `admin_notices` | `true` | License notices in the WordPress admin. `false` turns them off. An array changes them: `expiry_warning_days` (default `30`) is how many days before expiry the warning starts; `screens` (default: all) limits them to certain admin screens | `['expiry_warning_days' => 14]` |
 | `cache_ttl` | `43200` (12 hours) | How long, in seconds, to remember the store's answer to "is there an update?" | `3600` |
-| `account_url` | Your store URL + `account/` | The "account" help link on the License page. `null` hides it | `'https://store.example.com/my-account/'` |
-| `support_url` | Your store URL + `support/` | The "support" help link on the License page. `null` hides it | `null` |
+| `account_url` | Your store URL + `esl-account/licenses/`, the store's license portal | The "account" help link on the License page. `null` hides it | `'https://store.example.com/my-account/'` |
+| `support_url` | None | A "support" help link on the License page, shown only when set | `'https://store.example.com/support/'` |
 | `name` | The `Plugin Name` header | The plugin name shown in notices and on the License page | `'Acme Chirp Pro'` |
 | `text_domain` | The `Text Domain` header, or else the plugin folder name | The text domain for the SDK's notices | `'acme-chirp'` |
 | `slug` | The plugin folder name | Your product's slug in the store. Set it only if the folder name differs | `'acme-chirp'` |
@@ -324,19 +320,21 @@ composer sdk:sync
 
 Your integration code doesn't need to change for this update. Commit the updated `composer.lock` and `lib/esl`, run through the release checklist, then release your plugin.
 
-Composer updates the SDK within the version constraint in your `composer.json`. For example, `^0.3` allows 0.3.x releases but not 0.4. To move to a 0.4 release, change that constraint to `^0.4` first, then run the update. Use the constraint appropriate for the version Composer installed.
+Composer updates the SDK within the version constraint in your `composer.json`. For example, `^0.4` allows 0.4.x releases but not 0.5. To move to a 0.5 release, change that constraint to `^0.5` first, then run the update. Use the constraint appropriate for the version Composer installed.
 
 ## Troubleshooting
 
 | What you see | Why | What to do |
 | --- | --- | --- |
-| `ESL SDK: the "product_id" setting is required.` (or `"vendor"`, `"public_key"`) | That setting is missing or empty in `register()` | Add it. For the key, add `public_key_id` or `public_key` |
+| `ESL SDK: the "vendor" setting is required.` (or `"public_key"`) | That setting is missing or empty in `register()` | Add it. For the key, add `public_key_id` or `public_key` |
+| `ESL SDK: products are identified by their slug: remove the "product_id" setting.` | `register()` has a `product_id` (or `id`) setting | Remove it. The store finds your product by its slug |
 | `ESL SDK: set either "public_key" or "public_key_id", not both.` | Both are in `register()` | Keep one |
 | `ESL SDK: "public_key_id" must be a bundled key ID such as "esl_pk_001" …` | The ID isn't written like a key ID | Copy the ID exactly as the store owner gave it: lowercase, with three or more digits |
 | `ESL SDK: this SDK copy has no bundled public key "esl_pk_…" …` | Your `lib/esl/keys` doesn't have that key. The ID is wrong, or the key came in a newer SDK release | Check the ID, then [update the SDK](#updating-the-sdk) |
 | `ESL SDK: the bundled public key "esl_pk_…" is not a valid RSA public key …` (or `could not be read`) | The key file in `lib/esl/keys` is damaged | Run `composer sdk:sync` to restore `lib/esl` |
 | `ESL SDK: add an "Update URI" header to the plugin file, or pass "store_url".` | The SDK doesn't know where your store is | Add `Update URI` to the plugin header |
-| Activation fails with *Could not verify this site* | During activation the store calls back to the site to confirm it's real. It couldn't reach the site | Test on a site the store can reach over the internet. A `localhost` site can't be reached |
+| Activation, a license refresh or an update fails with *Could not verify this site* or *Could not verify site ownership* | For a product that verifies sites, the store calls back to the site to confirm it's real before it activates, checks or deactivates a license, or authorizes an update. It couldn't reach the site | Test on a site the store can reach over the internet. A `localhost` site can't be reached. Check that nothing (a firewall, security plugin or login wall) blocks the site's `/wp-json/esl-client/v1/ping/` route |
+| *Could not prepare license verification* | The site couldn't save the short-lived WordPress transient the store's call back checks, so nothing was sent | Check the site's database or object cache, then try again |
 | Activation fails with *invalid signed response* | The public key doesn't match the store's signing key, or the folder name doesn't match the product's slug | Check the key against the Diagnostics fingerprint, and check the slug |
 | Activation fails with *must use HTTPS* | The store URL starts with `http://` | Use the store's `https://` address |
 | No updates appear | WordPress checks for updates about twice a day | **Dashboard → Updates → Check again**. Also check that `Update URI` is your store's address and that the license is active |

@@ -5,7 +5,7 @@ declare(strict_types=1);
 namespace ESL\SDK\Tests\Unit;
 
 use ESL\SDK\Tests\Support\SdkTestCase;
-use ESL\SDK\V0_2_0\LicenseSDK;
+use ESL\SDK\V0_4_0\LicenseSDK;
 use InvalidArgumentException;
 use PHPUnit\Framework\Attributes\DataProvider;
 
@@ -17,12 +17,11 @@ use PHPUnit\Framework\Attributes\DataProvider;
 final class ConfigurationTest extends SdkTestCase
 {
     private const HEADERS = ['name' => 'Acme Chirp', 'text_domain' => 'acme-chirp', 'update_uri' => 'https://store.example.com/'];
-    private const CONFIG  = ['product_id' => 42, 'vendor' => 'acme', 'public_key' => 'PEM'];
+    private const CONFIG  = ['vendor' => 'acme', 'public_key' => 'PEM'];
 
     public static function requiredSettings(): array
     {
         return [
-            'product_id' => ['product_id'],
             'vendor'     => ['vendor'],
             'public_key' => ['public_key'],
         ];
@@ -40,9 +39,32 @@ final class ConfigurationTest extends SdkTestCase
         LicenseSDK::from_plugin_headers(self::BASENAME, self::HEADERS, $config);
     }
 
+    public static function idSettings(): array
+    {
+        return ['product_id' => ['product_id'], 'id' => ['id']];
+    }
+
+    /** Products are named by slug; an ID setting stops registration with a clear message. */
+    #[DataProvider('idSettings')]
+    public function testAnIdSettingIsRefused(string $setting): void
+    {
+        $this->expectException(InvalidArgumentException::class);
+        $this->expectExceptionMessage('products are identified by their slug: remove the "' . $setting . '" setting');
+
+        LicenseSDK::from_plugin_headers(self::BASENAME, self::HEADERS, self::CONFIG + [$setting => 42]);
+    }
+
+    public function testAnIdOverrideIsRefused(): void
+    {
+        $this->expectException(InvalidArgumentException::class);
+        $this->expectExceptionMessage('ESL products are identified by their slug: remove the id override.');
+
+        LicenseSDK::configure(self::BASENAME, self::STORE_URL, 'acme', 'PEM', ['id' => 42]);
+    }
+
     public function testStoreUrlDefaultsToTheUpdateUri(): void
     {
-        [, , $store_url, , , , $overrides] = LicenseSDK::from_plugin_headers(self::BASENAME, self::HEADERS, self::CONFIG);
+        [, $store_url, , , , $overrides] = LicenseSDK::from_plugin_headers(self::BASENAME, self::HEADERS, self::CONFIG);
 
         $this->assertSame('https://store.example.com/', $store_url);
         $this->assertSame('https://store.example.com/', $overrides['update_uri']);
@@ -50,7 +72,7 @@ final class ConfigurationTest extends SdkTestCase
 
     public function testExplicitStoreUrlWinsAndUpdateUriStillDrivesUpdates(): void
     {
-        [, , $store_url, , , , $overrides] = LicenseSDK::from_plugin_headers(
+        [, $store_url, , , , $overrides] = LicenseSDK::from_plugin_headers(
             self::BASENAME,
             self::HEADERS,
             self::CONFIG + ['store_url' => 'https://api.example.com']
@@ -73,7 +95,7 @@ final class ConfigurationTest extends SdkTestCase
         $args = LicenseSDK::from_plugin_headers(self::BASENAME, self::HEADERS, self::CONFIG + ['name' => 'Custom']);
 
         $this->assertSame(
-            [self::BASENAME, 42, 'https://store.example.com/', 'acme', 'PEM', null, ['name' => 'Custom', 'text_domain' => 'acme-chirp', 'update_uri' => 'https://store.example.com/']],
+            [self::BASENAME, 'https://store.example.com/', 'acme', 'PEM', null, ['name' => 'Custom', 'text_domain' => 'acme-chirp', 'update_uri' => 'https://store.example.com/']],
             $args
         );
     }
@@ -82,10 +104,10 @@ final class ConfigurationTest extends SdkTestCase
     {
         $args = LicenseSDK::from_plugin_headers(self::BASENAME, self::HEADERS, self::CONFIG + ['heartbeat' => true, 'cache_ttl' => 60, 'account_url' => null]);
 
-        $this->assertTrue($args[6]['heartbeat']);
-        $this->assertSame(60, $args[6]['cache_ttl']);
-        $this->assertArrayHasKey('account_url', $args[6]);
-        $this->assertArrayNotHasKey('product_id', $args[6]);
+        $this->assertTrue($args[5]['heartbeat']);
+        $this->assertSame(60, $args[5]['cache_ttl']);
+        $this->assertArrayHasKey('account_url', $args[5]);
+        $this->assertArrayNotHasKey('vendor', $args[5]);
     }
 
     public static function storageNames(): array
@@ -102,24 +124,23 @@ final class ConfigurationTest extends SdkTestCase
     #[DataProvider('storageNames')]
     public function testOptionKeyFollowsEslNaming(string $basename, string $vendor, string $option_key): void
     {
-        $this->assertSame($option_key, LicenseSDK::configure($basename, 1, self::STORE_URL, $vendor, 'PEM')['option_key']);
+        $this->assertSame($option_key, LicenseSDK::configure($basename, self::STORE_URL, $vendor, 'PEM')['option_key']);
     }
 
     public function testDefaultsMatchEslRegister(): void
     {
-        $configuration = LicenseSDK::configure(self::BASENAME, 42, self::STORE_URL, 'acme', 'PEM');
+        $configuration = LicenseSDK::configure(self::BASENAME, self::STORE_URL, 'acme', 'PEM');
 
         $this->assertSame([
             'product' => [
-                'id'          => 42,
                 'slug'        => 'acme-chirp',
                 'name'        => 'Acme Chirp',
                 'store_url'   => self::STORE_URL,
                 'update_uri'  => null,
                 'public_key'  => 'PEM',
                 'vendor'      => 'acme',
-                'account_url' => 'https://store.example.com/account/',
-                'support_url' => 'https://store.example.com/support/',
+                'account_url' => 'https://store.example.com/esl-account/licenses/',
+                'support_url' => null,
             ],
             'option_key'    => 'acme_acme_chirp_license',
             'cache_ttl'     => 0,
@@ -130,7 +151,7 @@ final class ConfigurationTest extends SdkTestCase
 
     public function testOverrides(): void
     {
-        $configuration = LicenseSDK::configure(self::BASENAME, 42, self::STORE_URL, 'acme', 'PEM', [
+        $configuration = LicenseSDK::configure(self::BASENAME, self::STORE_URL, 'acme', 'PEM', [
             'slug'          => 'custom-slug',
             'option_key'    => 'custom_key',
             'text_domain'   => 'custom-td',
@@ -152,13 +173,13 @@ final class ConfigurationTest extends SdkTestCase
 
     public function testAdminNoticesCanBeTurnedOff(): void
     {
-        $this->assertFalse(LicenseSDK::configure(self::BASENAME, 42, self::STORE_URL, 'acme', 'PEM', ['admin_notices' => false])['admin_notices']);
+        $this->assertFalse(LicenseSDK::configure(self::BASENAME, self::STORE_URL, 'acme', 'PEM', ['admin_notices' => false])['admin_notices']);
     }
 
     public static function invalidProducts(): array
     {
         return [
-            'zero product id'     => [['id' => 0]],
+            'an id'               => [['id' => 42]],
             'uppercase slug'      => [['slug' => 'Acme']],
             'relative store URL'  => [['store_url' => 'store.example.com']],
             'non-HTTP store URL'  => [['store_url' => 'ftp://store.example.com']],
@@ -170,7 +191,7 @@ final class ConfigurationTest extends SdkTestCase
     #[DataProvider('invalidProducts')]
     public function testInvalidProductConfigurationIsRejected(array $change): void
     {
-        $product = $change + LicenseSDK::configure(self::BASENAME, 42, self::STORE_URL, 'acme', 'PEM')['product'];
+        $product = $change + LicenseSDK::configure(self::BASENAME, self::STORE_URL, 'acme', 'PEM')['product'];
 
         $this->expectException(InvalidArgumentException::class);
 

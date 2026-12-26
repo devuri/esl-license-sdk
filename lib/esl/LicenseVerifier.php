@@ -15,7 +15,7 @@ declare(strict_types=1);
  * documentation in this repository for full details.
  */
 
-namespace ESL\SDK\V0_3_0;
+namespace ESL\SDK\V0_4_0;
 
 use OpenSSLAsymmetricKey;
 
@@ -57,7 +57,8 @@ final class LicenseVerifier
      *
      * @param array  $license_data   Stored license data array. Must contain
      *                               signed_token, status, expires_at,
-     *                               instance_id, and product_slug.
+     *                               instance_id, product_slug, and
+     *                               is_activated.
      * @param string $public_key_pem PEM-encoded public key string.
      *
      * @return bool True if signature is valid, false for any failure.
@@ -111,6 +112,7 @@ final class LicenseVerifier
      * else, including a missing value, is "0".
      *
      * @since 0.16.0
+     * @since 0.47.3 Includes is_activated as the fifth field.
      *
      * @param array $license_data Stored license data array.
      *

@@ -1,0 +1,21 @@
+{
+    "_comment": "Options stored by ESL's own client (LicenseServer\\Connect\\LicenseSDK, ESL 0.64.0) after activating acme-chirp, vendor acme; signed with Fixtures/keys/store-private.pem. Regenerated and compared by tests/Reference.",
+    "options": {
+        "esl_acme_instance_id": "abababababababababababababababababababababababababababababababab",
+        "esl_acme_instance_id_backup": "abababababababababababababababababababababababababababababababab",
+        "acme_acme_chirp_license": {
+            "license_key": "ESL-AAAA-BBBB-CCCC",
+            "status": "active",
+            "expires_at": "2027-12-17 00:00:00",
+            "activated_at": "2026-12-17 12:00:00",
+            "seat_limit": 3,
+            "seats_used": 1,
+            "seats_available": null,
+            "is_activated": true,
+            "can_update": true,
+            "can_download": true,
+            "heartbeat_secret": "hb-secret",
+            "signed_token": "bVerqY/02dkLjM6bxqwZG5tQs23uKeb9uXKMHeIcoXZp6Cdr4Z+VaGHiOUWXCNP6HIeuMRJh6hYXRi5JK7dMqE5JC7dnWt8VV2mLpErKLAMHbVC8qtcHikb8hwZ/recsXixGXQQ9RlRGkVPicaxp8zBQmHZh+feiXd921Pvvw2HWX0VjeP3sMuNgQcrwZOTlKknZHN4R/hKUifevOK9vZMsmziqtTIGUacbnS/0rUOCBRiI6YwH+C2GlIrVBRS9v0t6anifkEcUFgjDr3B1tNYfUnWIxMFm8dFneRFNJuEG2xaGA4fr+SdVEsHXsiKLirVFuV6i2sum7xY387vCyIA=="
+        }
+    }
+}

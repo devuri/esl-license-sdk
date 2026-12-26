@@ -5,7 +5,7 @@ declare(strict_types=1);
 namespace ESL\SDK\Tests\Unit;
 
 use ESL\SDK\Tests\Support\SdkTestCase;
-use ESL\SDK\V0_2_0\LicenseVerifier;
+use ESL\SDK\V0_4_0\LicenseVerifier;
 use PHPUnit\Framework\Attributes\DataProvider;
 
 /**
@@ -16,13 +16,14 @@ final class LicenseVerifierTest extends SdkTestCase
 {
     private static function license(array $changes = [], ?string $token = null): array
     {
-        $payload = ['license_status' => 'active', 'expires_at' => self::EXPIRES_AT, 'instance_id' => self::INSTANCE_ID, 'product_slug' => self::SLUG];
+        $payload = ['license_status' => 'active', 'expires_at' => self::EXPIRES_AT, 'instance_id' => self::INSTANCE_ID, 'product_slug' => self::SLUG, 'is_activated' => true];
 
         return $changes + [
             'status'       => 'active',
             'expires_at'   => self::EXPIRES_AT,
             'instance_id'  => self::INSTANCE_ID,
             'product_slug' => self::SLUG,
+            'is_activated' => true,
             'signed_token' => $token ?? self::sign($payload),
         ];
     }
@@ -39,6 +40,7 @@ final class LicenseVerifierTest extends SdkTestCase
             'expires_at'   => [['expires_at' => '2099-01-01 00:00:00']],
             'instance_id'  => [['instance_id' => str_repeat('ef', 32)]],
             'product_slug' => [['product_slug' => 'other-plugin']],
+            'is_activated' => [['is_activated' => false]],
         ];
     }
 
@@ -103,9 +105,10 @@ final class LicenseVerifierTest extends SdkTestCase
     public function testCanonicalFormIsTheServersSignedString(): void
     {
         $this->assertSame(
-            'active|2027-12-17 00:00:00|' . self::INSTANCE_ID . '|acme-chirp',
+            'active|2027-12-17 00:00:00|' . self::INSTANCE_ID . '|acme-chirp|1',
             LicenseVerifier::build_canonical(self::license())
         );
-        $this->assertSame('|||', LicenseVerifier::build_canonical([]));
+        $this->assertSame('||||0', LicenseVerifier::build_canonical([]));
+        $this->assertSame('0', substr(LicenseVerifier::build_canonical(['is_activated' => 1]), -1), 'only boolean true signs as activated');
     }
 }

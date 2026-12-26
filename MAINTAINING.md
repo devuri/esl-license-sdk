@@ -2,13 +2,14 @@
 
 Internals for people who maintain the SDK. Plugin developers only need the [README](README.md).
 
-The SDK is ported from the ESL plugin's own client, which remains the reference implementation for the server protocol. SDK 0.3.0 matches the protocol of ESL 0.47.3: REST routes, stored data, RSA signature verification (the signed fields are `status|expires_at|instance_id|product_slug|is_activated`) and package delivery. Earlier ESL servers sign only the first four fields, so their responses fail verification. The test suite compares the SDK with ESL's client.
+The SDK is ported from the ESL plugin's own client, which remains the reference implementation for the server protocol. SDK 0.4.0 matches the protocol of ESL 0.64.0: products named by slug only, REST routes and route IDs (`md5('esl-route|' . slug)`), stored data, RSA signature verification (the signed fields are `status|expires_at|instance_id|product_slug|is_activated`), the heartbeat signature (`HMAC-SHA256(timestamp\nproduct_slug\ninstance_id)`), the domain check and package delivery. The test suite compares the SDK with ESL's client.
+
+**Domain check.** For a product in domain verification mode the store calls the site's ping route before it answers `/license/activate`, `/license/check`, `/license/deactivate` and `/package/authorize` (`LicenseSDK::DOMAIN_CHECKED_ENDPOINTS`). The route answers only while the pingback credential is stored. `post()` stores it for exactly those requests, for at most `PINGBACK_TTL` (300 s), and clears it when the request returns, whatever the outcome; if it can't be stored, nothing is sent and the result is `verification_unavailable`. No caller sets or clears it. Update installs go through `authorize_package()`. The reference tests hold the list, the lifetime and the ping address equal to ESL's, and ESL's own tests hold its list equal to the store routes.
 
 ## All settings
 
 | Key | Required | Meaning |
 | --- | --- | --- |
-| `product_id` | yes | Product ID shown in the ESL Products admin |
 | `vendor` | yes | Vendor slug; a vendor's plugins share one site `instance_id` |
 | `public_key_id` | one of these two | ID of a key bundled in `lib/esl/keys` (`esl_pk_001`). `init.php` resolves it to that file's PEM, sets `public_key` and drops `public_key_id` before calling `LicenseSDK::register_plugin()` |
 | `public_key` | one of these two | The store's RSA public key (PEM) used to verify signed licenses. Setting both is an error; setting neither gives the existing `"public_key" setting is required` error |
@@ -16,17 +17,18 @@ The SDK is ported from the ESL plugin's own client, which remains the reference 
 | `admin_notices` | no | `true` (default), `false`, or settings such as `['expiry_warning_days' => 14]` |
 | `heartbeat` | no | `true` enables the heartbeat route (default `false`) |
 | `cache_ttl` | no | Update-check cache lifetime in seconds (default 12 hours) |
-| `account_url`, `support_url` | no | Help links; default `{store_url}/account/` and `/support/`; `null` hides them |
+| `account_url` | no | Help link; default `{store_url}/esl-account/licenses/` (the store's license portal); `null` hides it |
+| `support_url` | no | Help link; no default, shown only when set |
 | `name`, `text_domain`, `slug`, `option_key`, `update_uri` | no | Override values derived from the plugin |
 
-The plugin name, text domain and `Update URI` come from the plugin header; the slug and basename come from `__FILE__`. Storage names are derived exactly as ESL derives them, so a plugin that moves from ESL's bundled client to this SDK keeps its activations.
+The plugin name, text domain and `Update URI` come from the plugin header; the slug and basename come from `__FILE__`. The slug is the product's identity on the store; a `product_id` or `id` setting, or an `id` override to `configure()`, is refused. Storage names are derived exactly as ESL derives them, so a plugin that moves from ESL's bundled client to this SDK keeps its activations.
 
 ## How SDK copies coexist
 
 Plugins never reference SDK classes: `init.php` loads them and returns the entry point.
 
 - A copy installed with `esl-sdk install`, directly or through Composer, lives in the **plugin's own namespace**, so it never shares a class with another plugin.
-- A copy taken as-is from a release keeps its **release namespace** (`ESL\SDK\V0_3_0` for 0.3.0). Plugins bundling different releases never share a class name; plugins bundling the same release load its classes once, and the copies are identical.
+- A copy taken as-is from a release keeps its **release namespace** (`ESL\SDK\V0_4_0` for 0.4.0). Plugins bundling different releases never share a class name; plugins bundling the same release load its classes once, and the copies are identical.
 - The SDK defines no global functions, constants or classes.
 
 Never ship a plugin built against an untagged SDK, and never edit a bundled copy.
@@ -46,7 +48,7 @@ Composer can fetch and version the SDK during development. It plays no part at r
 ```json
 {
     "name": "acme/chirp",
-    "require-dev": { "devuri/esl-license-sdk": "^0.3" },
+    "require-dev": { "devuri/esl-license-sdk": "^0.4" },
     "scripts": {
         "sdk:sync": "esl-sdk install lib/esl"
     }
@@ -121,26 +123,26 @@ ESL_REFERENCE=/path/to/easy-software-license vendor/bin/phpunit
 
 No WordPress installation, database, web server or ESL server is involved.
 
-- **unit** — configuration derivation, bundled public keys (`public_key_id` resolution and rejection, and the shipped key files), registration wiring, licensing (requests, signed responses, failures), storage (instance id, existing ESL license state), RSA verification (including rejected EC and Ed25519 keys), updates, package authorization and integrity, ping and heartbeat permissions with a frozen clock, and release invariants. The doubles in `tests/Doubles` are ESL's own test doubles.
+- **unit** — configuration derivation, bundled public keys (`public_key_id` resolution and rejection, and the shipped key files), registration wiring, licensing (requests, signed responses, failures), storage (instance id, existing ESL license state), RSA verification (including rejected EC and Ed25519 keys), updates, package authorization and integrity, the domain-check credential held by `post()` (`DomainCheckTest`), ping and heartbeat permissions with a frozen clock, and release invariants. The doubles in `tests/Doubles` are ESL's own test doubles.
 - **isolation** — plugins with SDK copies loaded together in a separate PHP process: copies of one release, other releases, plugin-namespaced copies and the example plugin, including plugins that register with `public_key_id` from copies bundling different keys; no global symbols; `init.php` outside WordPress; the `esl-sdk install` command, including bundled key files.
 - **reference** — with `ESL_REFERENCE` pointing at an ESL plugin checkout (with its Composer autoloader), every scenario runs against ESL's own client and the SDK; requests, stored data and results must be identical. Skipped otherwise.
 
-`tests/Fixtures` holds RSA, EC and Ed25519 test keys and the license state ESL 0.39.0 stores after activation.
+`tests/Fixtures` holds RSA, EC and Ed25519 test keys and the license state ESL's own client stores after activation (`esl-activated-options.json`; the reference tests check it is still what ESL stores).
 
 ## Releasing a new SDK version
 
 Versions and tags come from release-please, from the commit messages merged to `main`. The SDK's versions start at 0.1.0. While they are below 1.0 (see `release-please-config.json`):
 
-- `fix:` and `feat:` give a patch release (0.3.0 → 0.3.1);
-- a breaking change, `feat!:` or a `BREAKING CHANGE:` footer, gives a minor release (0.3.0 → 0.4.0).
+- `fix:` and `feat:` give a patch release (0.4.0 → 0.4.1);
+- a breaking change, `feat!:` or a `BREAKING CHANGE:` footer, gives a minor release (0.4.0 → 0.5.0).
 
 `LicenseSDK::SDK_VERSION` and the release namespace are in the code, and release-please doesn't change them. They must equal the version release-please is about to release:
 
 1. Make the change in `lib/esl/` (a code change, or a new key file; see [Adding a key](#adding-a-key)).
-2. Set `LicenseSDK::SDK_VERSION` to the next version, and replace the release namespace to match (for example `V0_3_0` → `V0_3_1`) throughout `lib/` and `tests/`. Do this in the change itself or on release-please's release PR, before that PR is merged.
+2. Set `LicenseSDK::SDK_VERSION` to the next version, and replace the release namespace to match (for example `V0_4_0` → `V0_4_1`) throughout `lib/` and `tests/`. Do this in the change itself or on release-please's release PR, before that PR is merged.
 3. Run the tests; they fail if the namespace and version disagree.
 4. Update the example: set the version in the path repository in `examples/acme-chirp/composer.json` to the new version, then run `php ../../bin/esl-sdk install lib/esl` in `examples/acme-chirp`.
-5. Merge release-please's release PR. It tags the release (`v0.3.1`) and writes the changelog. Releases are immutable; a fix is a new version.
+5. Merge release-please's release PR. It tags the release (`v0.4.1`) and writes the changelog. Releases are immutable; a fix is a new version.
 
 Every release needs a new release namespace, even one that only adds a key file. Plugins bundling different releases must never share a class name.
 
@@ -151,6 +153,7 @@ Every release needs a new release namespace, even one that only adds a key file.
 - `register()` is split into `configure()` (pure derivation) and `apply()` (wiring); `init.php`'s `register()` adds the plugin-header step.
 - The environment adapter also provides the clock and client address, so the endpoints are testable with a frozen clock. Unused adapter methods (`adminUrl()`, `TransientStorageInterface::put()`) were left out.
 - The two calls to ESL's `esl_log_error()` (undefined outside ESL) write the same log line through the SDK. The `esl_error_logged` action is not fired.
-- `PingbackHelper` is inlined; route IDs are unchanged.
+- `PingbackHelper` is inlined as `LicenseSDK::route_id_for()`; route IDs are ESL's.
 - `refresh_license_status()` is public because `LicenseUpdater` calls it at the start of each update check; in ESL's client it is private.
+- `LicenseVerifier.php` is ESL's file with the namespace changed; the reference tests compare the two.
 - The error message map uses the server's `esl_rate_limited` code and has messages for `activation_failed`, `deactivation_failed`, `server_config_error` and `product_configuration_error`. The unused `rate_limited` and `activation_locked` entries are gone.

@@ -6,7 +6,6 @@
  *     $esl = require __DIR__ . '/lib/esl/init.php';
  *
  *     $esl->register(__FILE__, [
- *         'product_id'    => 42,
  *         'vendor'        => 'acme',
  *         'public_key_id' => 'esl_pk_001', // or 'public_key' => ACME_PUBLIC_KEY
  *     ]);
@@ -18,7 +17,7 @@
  * once. This file defines no global functions, constants or classes.
  */
 
-namespace ESL\SDK\V0_3_0;
+namespace ESL\SDK\V0_4_0;
 
 \defined('ABSPATH') || exit;
 
@@ -48,8 +47,9 @@ return new class() {
      * Register a plugin for licensing and updates.
      *
      * Call this while the plugin's main file loads. Required config keys:
-     * product_id, vendor, and either public_key (a PEM) or public_key_id (the
-     * ID of a key bundled in this directory, such as 'esl_pk_001'). The plugin
+     * vendor, and either public_key (a PEM) or public_key_id (the ID of a key
+     * bundled in this directory, such as 'esl_pk_001'). The product is named by
+     * its slug: the plugin folder, or a slug setting equal to its slug in ESL. The plugin
      * header must declare an Update URI pointing at the store (or pass store_url).
      *
      * @param string $file   The plugin's main file (__FILE__).

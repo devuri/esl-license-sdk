@@ -33,7 +33,7 @@ final class Isolation
      * A plugin main file that loads its bundled SDK and registers, with the
      * fixture store key as a PEM or, given $key_id, a bundled key ID.
      */
-    public static function plugin(string $plugins_dir, string $slug, int $product_id, string $vendor = 'acme', ?string $key_id = null): string
+    public static function plugin(string $plugins_dir, string $slug, string $vendor = 'acme', ?string $key_id = null): string
     {
         $dir = $plugins_dir . '/' . $slug;
         if ( ! is_dir($dir)) {
@@ -50,7 +50,7 @@ final class Isolation
  * Update URI:  https://store.example.com/
  */
 \$esl = require __DIR__ . '/lib/esl/init.php';
-\$license = \$esl->register(__FILE__, ['product_id' => {$product_id}, 'vendor' => '{$vendor}', {$key}]);
+\$license = \$esl->register(__FILE__, ['vendor' => '{$vendor}', {$key}]);
 PHP);
 
         return $dir . '/' . $slug . '.php';
@@ -69,7 +69,7 @@ PHP);
         foreach (self::sdkFiles(ESL_SDK_ROOT . '/lib/esl') as $path) {
             $code = (string) file_get_contents(ESL_SDK_ROOT . '/lib/esl/' . $path);
             if (null !== $version && '.php' === substr($path, -4)) {
-                $code = str_replace(['V0_2_0', "SDK_VERSION = '0.2.0'"], ['V' . str_replace('.', '_', $version), "SDK_VERSION = '{$version}'"], $code);
+                $code = str_replace(['V0_4_0', "SDK_VERSION = '0.4.0'"], ['V' . str_replace('.', '_', $version), "SDK_VERSION = '{$version}'"], $code);
             }
             if ( ! is_dir(dirname($target . '/' . $path))) {
                 mkdir(dirname($target . '/' . $path), 0777, true);

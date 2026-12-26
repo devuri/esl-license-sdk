@@ -34,19 +34,18 @@ final class BundledKeysTest extends TestCase
         // Each copy bundles different key material under the same ID, so the
         // key a plugin gets shows which copy it was resolved from.
         $copies = ['kappa' => 'store-public.pem', 'lambda' => 'other-public.pem', 'mu' => null];
-        $id = 200;
         foreach ($copies as $slug => $fixture) {
-            $files[] = Isolation::plugin(self::$plugins, $slug, ++$id, 'acme', null === $fixture ? null : self::ID);
+            $files[] = Isolation::plugin(self::$plugins, $slug, 'acme', null === $fixture ? null : self::ID);
             Isolation::copySdk(self::$plugins . "/{$slug}/lib/esl", null, null === $fixture ? [] : [self::ID => $fixture]);
         }
 
         // Another release.
-        $files[] = Isolation::plugin(self::$plugins, 'nu', ++$id, 'acme', self::ID);
+        $files[] = Isolation::plugin(self::$plugins, 'nu', 'acme', self::ID);
         Isolation::copySdk(self::$plugins . '/nu/lib/esl', '1.4.2', [self::ID => 'other-public.pem']);
 
         // A copy installed in the plugin's namespace from a package with the key.
         $package = Isolation::package([self::ID => 'store-public.pem']);
-        $files[] = Isolation::plugin(self::$plugins, 'xi', ++$id, 'acme', self::ID);
+        $files[] = Isolation::plugin(self::$plugins, 'xi', 'acme', self::ID);
         [$code, $output] = Isolation::install(self::$plugins . '/xi', 'lib/esl', 'Xi\\EslSdk', $package);
         Isolation::removeDir($package);
         if (0 !== $code) {
@@ -54,7 +53,7 @@ final class BundledKeysTest extends TestCase
         }
 
         // A copy that does not bundle the ID.
-        $files[] = Isolation::plugin(self::$plugins, 'omicron', ++$id, 'acme', self::ID);
+        $files[] = Isolation::plugin(self::$plugins, 'omicron', 'acme', self::ID);
         Isolation::copySdk(self::$plugins . '/omicron/lib/esl');
 
         self::$report = Isolation::load($files);
@@ -81,12 +80,12 @@ final class BundledKeysTest extends TestCase
         $plugins = self::$report['plugins'];
 
         foreach (['kappa', 'lambda', 'mu'] as $slug) {
-            $this->assertSame('ESL\\SDK\\V0_2_0\\LicenseSDK', $plugins[$slug]['class'], $slug);
+            $this->assertSame('ESL\\SDK\\V0_4_0\\LicenseSDK', $plugins[$slug]['class'], $slug);
             $this->assertStringContainsString('/kappa/lib/esl/', $plugins[$slug]['file'], "{$slug}: classes loaded once, from the first copy");
         }
         $this->assertSame('ESL\\SDK\\V1_4_2\\LicenseSDK', $plugins['nu']['class']);
         $this->assertSame('Xi\\EslSdk\\LicenseSDK', $plugins['xi']['class']);
-        $this->assertCount(1, array_filter(self::$report['new']['classes'], static fn ($c) => 'ESL\\SDK\\V0_2_0\\BundledPublicKeys' === $c));
+        $this->assertCount(1, array_filter(self::$report['new']['classes'], static fn ($c) => 'ESL\\SDK\\V0_4_0\\BundledPublicKeys' === $c));
     }
 
     public function testAnIdTheCopyDoesNotBundleStopsOnlyThatPlugin(): void
