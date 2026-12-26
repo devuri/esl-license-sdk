@@ -21,21 +21,20 @@ final class BootstrapTest extends TestCase
     {
         self::$plugins = Isolation::tempDir('plugins');
         $files = [];
-        $id    = 100;
 
         // Three plugins bundling the same release, as copied from the package.
         foreach (['alpha', 'beta', 'gamma'] as $slug) {
-            $files[] = Isolation::plugin(self::$plugins, $slug, ++$id);
+            $files[] = Isolation::plugin(self::$plugins, $slug);
             Isolation::copySdk(self::$plugins . "/{$slug}/lib/esl");
         }
         // Two other releases.
         foreach (['delta' => '1.4.2', 'epsilon' => '2.0.0'] as $slug => $version) {
-            $files[] = Isolation::plugin(self::$plugins, $slug, ++$id, 'delta' === $slug ? 'acme' : 'other');
+            $files[] = Isolation::plugin(self::$plugins, $slug, 'delta' === $slug ? 'acme' : 'other');
             Isolation::copySdk(self::$plugins . "/{$slug}/lib/esl", $version);
         }
         // Two plugins installed with the copy utility, each in its own namespace.
         foreach (['eta' => 'Eta\\EslSdk', 'theta' => 'Theta\\Licensing'] as $slug => $namespace) {
-            $files[] = Isolation::plugin(self::$plugins, $slug, ++$id);
+            $files[] = Isolation::plugin(self::$plugins, $slug);
             [$code, $output] = Isolation::install(self::$plugins . "/{$slug}", 'lib/esl', $namespace);
             if (0 !== $code) {
                 throw new \RuntimeException($output);
@@ -59,10 +58,10 @@ final class BootstrapTest extends TestCase
     public function testCopiesOfOneReleaseShareItsClassesLoadedOnce(): void
     {
         foreach (['alpha', 'beta', 'gamma'] as $slug) {
-            $this->assertSame('ESL\\SDK\\V0_2_0\\LicenseSDK', self::$report['plugins'][$slug]['class'], $slug);
+            $this->assertSame('ESL\\SDK\\V0_4_0\\LicenseSDK', self::$report['plugins'][$slug]['class'], $slug);
             $this->assertStringContainsString('/alpha/lib/esl/', self::$report['plugins'][$slug]['file'], 'loaded from the first copy');
         }
-        $this->assertCount(1, array_filter(self::$report['new']['classes'], static fn ($c) => 'ESL\\SDK\\V0_2_0\\LicenseSDK' === $c));
+        $this->assertCount(1, array_filter(self::$report['new']['classes'], static fn ($c) => 'ESL\\SDK\\V0_4_0\\LicenseSDK' === $c));
     }
 
     public function testOtherReleasesUseTheirOwnClasses(): void

@@ -6,7 +6,7 @@ namespace ESL\SDK\Tests\Reference;
 
 use ESL\SDK\Tests\Doubles as Sdk;
 use ESL\SDK\Tests\Support\SdkTestCase;
-use ESL\SDK\V0_2_0\LicenseSDK;
+use ESL\SDK\V0_4_0\LicenseSDK;
 use LicenseServer\Connect\LicenseSDK as EslLicenseSDK;
 use LicenseServer\Connect\Testing as Esl;
 use PHPUnit\Framework\Attributes\DataProvider;
@@ -41,7 +41,7 @@ final class EslParityTest extends SdkTestCase
      */
     private function pair(array $overrides = []): array
     {
-        $configuration = LicenseSDK::configure(self::BASENAME, self::PRODUCT_ID, self::STORE_URL, 'acme', self::key('store-public.pem'), $overrides);
+        $configuration = LicenseSDK::configure(self::BASENAME, self::STORE_URL, 'acme', self::key('store-public.pem'), $overrides);
 
         $this->esl = [
             'options'    => new Esl\InMemoryOptionStorage(['esl_acme_instance_id' => self::INSTANCE_ID]),
@@ -100,16 +100,16 @@ final class EslParityTest extends SdkTestCase
         $this->respond('/license/deactivate', ['ok' => true, 'code' => 'license_deactivated', 'message' => 'Deactivated']);
 
         $steps = [
-            ['prepare_verification', [self::LICENSE_KEY]],
             ['activate', [self::LICENSE_KEY]],
-            ['finish_verification', []],
             ['is_license_valid', []],
             ['get_license_data', []],
             ['get_available_seats', []],
             ['status', []],
             ['is_license_valid', []],
+            ['authorize_package', [hash('sha256', 'pkg')]],
             ['deactivate', []],
             ['is_license_valid', []],
+            ['authorize_package', [hash('sha256', 'pkg')]],
         ];
         foreach ($steps as [$method, $args]) {
             $this->assertSame(self::norm($esl->$method(...$args)), self::norm($sdk->$method(...$args)), $method);
@@ -203,15 +203,17 @@ final class EslParityTest extends SdkTestCase
         $this->respond('/license/activate', self::licenseResponse());
         $esl->activate(self::LICENSE_KEY);
         $sdk->activate(self::LICENSE_KEY);
-        $esl->prepare_verification(self::LICENSE_KEY);
-        $sdk->prepare_verification(self::LICENSE_KEY);
+        // The credential, as post() holds it during a domain-checked request.
+        $esl->set_pingback_transient(self::LICENSE_KEY, EslLicenseSDK::PINGBACK_TTL);
+        $sdk->set_pingback_transient(self::LICENSE_KEY, LicenseSDK::PINGBACK_TTL);
 
         $now  = time();
-        $sign = static fn (int $ts, string $secret = 'hb-secret') => hash_hmac('sha256', $ts . "\n" . self::PRODUCT_ID . "\n" . self::INSTANCE_ID, $secret);
+        $sign = static fn (int $ts, string $secret = 'hb-secret', string $slug = self::SLUG) => hash_hmac('sha256', $ts . "\n" . $slug . "\n" . self::INSTANCE_ID, $secret);
         $pings = [
-            ['license_key' => self::LICENSE_KEY, 'product_id' => self::PRODUCT_ID],
-            ['license_key' => 'WRONG', 'product_id' => self::PRODUCT_ID],
-            ['license_key' => self::LICENSE_KEY, 'product_id' => 7],
+            ['license_key' => self::LICENSE_KEY, 'product_slug' => self::SLUG],
+            ['license_key' => 'WRONG', 'product_slug' => self::SLUG],
+            ['license_key' => self::LICENSE_KEY, 'product_slug' => 'other'],
+            ['license_key' => self::LICENSE_KEY],
         ];
         foreach ($pings as $params) {
             $request = new WP_REST_Request($params);
@@ -223,13 +225,30 @@ final class EslParityTest extends SdkTestCase
             [],
             ['X-ESL-Timestamp' => (string) ($now - 600), 'X-ESL-Signature' => $sign($now - 600)],
             ['X-ESL-Timestamp' => (string) $now, 'X-ESL-Signature' => $sign($now, 'other')],
+            ['X-ESL-Timestamp' => (string) $now, 'X-ESL-Signature' => $sign($now, 'hb-secret', 'other')],
             ['X-ESL-Timestamp' => (string) $now, 'X-ESL-Signature' => $sign($now)],
         ];
         foreach ($beats as $headers) {
-            $request = new WP_REST_Request(['product_slug' => self::SLUG, 'product_id' => self::PRODUCT_ID], $headers);
+            $request = new WP_REST_Request(['product_slug' => self::SLUG], $headers);
             $this->assertSame(self::norm($esl->can_handle_heartbeat($request)), self::norm($sdk->endpoints()->can_handle_heartbeat($request)), json_encode($headers));
             $this->assertSame(self::norm($esl->handle_heartbeat($request)), self::norm($sdk->endpoints()->handle_heartbeat($request)));
         }
+    }
+
+    /**
+     * The endpoints the store domain-checks, the credential's lifetime and the
+     * callback addresses are ESL's. ESL's own tests hold its list equal to the
+     * store routes that call verify_product_domain().
+     */
+    public function testDomainCheckContractIsEsls(): void
+    {
+        $this->assertSame(EslLicenseSDK::DOMAIN_CHECKED_ENDPOINTS, LicenseSDK::DOMAIN_CHECKED_ENDPOINTS);
+        $this->assertSame(EslLicenseSDK::PINGBACK_TTL, LicenseSDK::PINGBACK_TTL);
+
+        [$esl, $sdk] = $this->pair(['heartbeat' => true]);
+        $this->assertSame(\LicenseServer\PingbackHelper::buildRouteId(self::SLUG), $sdk->get_route_id());
+        $this->assertSame($esl->get_ping_url(), $sdk->get_ping_url());
+        $this->assertSame(\LicenseServer\PingbackHelper::buildPingUrl('https://client.example', self::SLUG), $sdk->get_ping_url());
     }
 
     public function testStoredStateFixtureIsWhatEslStores(): void
@@ -239,15 +258,17 @@ final class EslParityTest extends SdkTestCase
         $this->respond('/license/activate', self::licenseResponse());
         $esl->activate(self::LICENSE_KEY);
 
-        $fixture = json_decode((string) file_get_contents(ESL_SDK_FIXTURES . '/esl-0.39.0-activated-options.json'), true);
+        $fixture = json_decode((string) file_get_contents(ESL_SDK_FIXTURES . '/esl-activated-options.json'), true);
         $this->assertSame($fixture['options'], $this->esl['options']->all());
     }
 
     public function testTestSigningMatchesEslsLicenseSigner(): void
     {
-        $payload = ['license_status' => 'active', 'expires_at' => self::EXPIRES_AT, 'instance_id' => self::INSTANCE_ID, 'product_slug' => self::SLUG];
+        foreach ([true, false] as $activated) {
+            $payload = ['license_status' => 'active', 'expires_at' => self::EXPIRES_AT, 'instance_id' => self::INSTANCE_ID, 'product_slug' => self::SLUG, 'is_activated' => $activated];
 
-        $this->assertSame(\LicenseServer\Signing\LicenseSigner::sign($payload, self::key('store-private.pem')), self::sign($payload));
+            $this->assertSame(\LicenseServer\Signing\LicenseSigner::sign($payload, self::key('store-private.pem')), self::sign($payload));
+        }
     }
 
     public function testLicenseVerifierIsEslsFile(): void
@@ -256,7 +277,7 @@ final class EslParityTest extends SdkTestCase
 
         $this->assertSame(
             str_replace('namespace LicenseServer\\Connect;', '', (string) file_get_contents($reference)),
-            str_replace('namespace ESL\\SDK\\V0_2_0;', '', (string) file_get_contents(ESL_SDK_ROOT . '/lib/esl/LicenseVerifier.php'))
+            str_replace('namespace ESL\\SDK\\V0_4_0;', '', (string) file_get_contents(ESL_SDK_ROOT . '/lib/esl/LicenseVerifier.php'))
         );
     }
 }

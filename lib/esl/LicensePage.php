@@ -9,7 +9,7 @@ declare(strict_types=1);
  * with the ModernTemplate design (the one ESL itself uses) merged in.
  */
 
-namespace ESL\SDK\V0_3_0;
+namespace ESL\SDK\V0_4_0;
 
 \defined('ABSPATH') || exit;
 
@@ -818,16 +818,7 @@ class LicensePage
             return;
         }
 
-        $verification = $this->sdk->prepare_verification($license_key);
-
-        if ( ! $verification['success']) {
-            $this->set_admin_notice('error', $verification['error'] ?? __('Could not prepare license verification. Please try again.', 'easy-software-license'));
-
-            return;
-        }
-
         $response = $this->sdk->activate($license_key);
-        $this->sdk->finish_verification();
 
         if ($response['success']) {
             $this->set_admin_notice('success', $this->sdk->get_activation_result_message());
@@ -852,16 +843,7 @@ class LicensePage
             return;
         }
 
-        $verification = $this->sdk->prepare_verification($license_data['license_key']);
-
-        if ( ! $verification['success']) {
-            $this->set_admin_notice('error', $verification['error'] ?? __('Could not prepare license verification. Please try again.', 'easy-software-license'));
-
-            return;
-        }
-
         $response = $this->sdk->deactivate();
-        $this->sdk->finish_verification();
 
         if ($response['success']) {
             $this->set_admin_notice('success', $this->sdk->get_deactivation_result_message($response));
@@ -888,17 +870,8 @@ class LicensePage
             return;
         }
 
-        $verification = $this->sdk->prepare_verification($license_data['license_key']);
-
-        if ( ! $verification['success']) {
-            $this->set_admin_notice('error', $verification['error'] ?? __('Could not prepare license verification. Please try again.', 'easy-software-license'));
-
-            return;
-        }
-
         $this->sdk->clear_cache();
         $response = $this->sdk->status();
-        $this->sdk->finish_verification();
 
         if ($response['success']) {
             if ($this->sdk->is_license_valid()) {

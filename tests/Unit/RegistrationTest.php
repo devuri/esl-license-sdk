@@ -47,7 +47,7 @@ final class RegistrationTest extends SdkTestCase
 
         $route = $this->hooks->getRestRoutes()[0];
         $this->assertSame('esl-client/v1', $route['namespace']);
-        $this->assertSame('/ping/' . md5(self::SLUG . self::PRODUCT_ID), $route['route']);
+        $this->assertSame('/ping/' . md5('esl-route|' . self::SLUG), $route['route']);
         $this->assertSame('POST', $route['args']['methods']);
         $this->assertSame([$sdk->endpoints(), 'can_handle_ping'], $route['args']['permission_callback']);
     }

@@ -5,7 +5,7 @@ declare(strict_types=1);
 namespace ESL\SDK\Tests\Reference;
 
 use ESL\SDK\Tests\Support\SdkTestCase;
-use ESL\SDK\V0_2_0\LicensePage;
+use ESL\SDK\V0_4_0\LicensePage;
 use LicenseServer\Connect\LicenseSDK as EslLicenseSDK;
 use LicenseServer\Connect\Templates\ModernTemplate as EslPage;
 use LicenseServer\Connect\Testing as Esl;
@@ -30,8 +30,8 @@ final class FormCompatibilityTest extends SdkTestCase
         parent::setUp();
         WordPressStub::reset();
 
-        // A plugin that bundles ESL's client (ESL 0.39.0, as shipped).
-        $configuration = \ESL\SDK\V0_2_0\LicenseSDK::configure('old-plugin/old-plugin.php', 7, self::STORE_URL, 'acme', self::key('store-public.pem'));
+        // A plugin that bundles ESL's own client.
+        $configuration = \ESL\SDK\V0_4_0\LicenseSDK::configure('old-plugin/old-plugin.php', self::STORE_URL, 'acme', self::key('store-public.pem'));
         $this->eslHttp = new Esl\MockHttpClient();
         $this->esl = new EslLicenseSDK('old-plugin/old-plugin.php', $configuration['product'], new Esl\InMemoryOptionStorage(['esl_acme_instance_id' => self::INSTANCE_ID]), new Esl\InMemoryTransientStorage(), $this->eslHttp, new Esl\MockEnvironment('https://client.example', 'https://client.example/wp-admin/', self::NOW), new Esl\NullHooks());
         $this->esl->with_option_storage($configuration['option_key']);

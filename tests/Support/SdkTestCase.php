@@ -9,7 +9,7 @@ use ESL\SDK\Tests\Doubles\InMemoryTransientStorage;
 use ESL\SDK\Tests\Doubles\MockEnvironment;
 use ESL\SDK\Tests\Doubles\MockHttpClient;
 use ESL\SDK\Tests\Doubles\NullHooks;
-use ESL\SDK\V0_2_0\LicenseSDK;
+use ESL\SDK\V0_4_0\LicenseSDK;
 use PHPUnit\Framework\TestCase;
 
 /**
@@ -22,7 +22,6 @@ abstract class SdkTestCase extends TestCase
     protected const API         = 'https://store.example.com/wp-json/esl/v1';
     protected const BASENAME    = 'acme-chirp/acme-chirp.php';
     protected const SLUG        = 'acme-chirp';
-    protected const PRODUCT_ID  = 42;
     protected const INSTANCE_ID = 'abababababababababababababababababababababababababababababababab';
     protected const LICENSE_KEY = 'ESL-AAAA-BBBB-CCCC';
     protected const EXPIRES_AT  = '2027-12-17 00:00:00';
@@ -46,9 +45,9 @@ abstract class SdkTestCase extends TestCase
     /**
      * Build and wire an SDK instance the way register() does, on the doubles.
      */
-    protected function sdk(array $overrides = [], string $basename = self::BASENAME, int $id = self::PRODUCT_ID, string $vendor = 'acme'): LicenseSDK
+    protected function sdk(array $overrides = [], string $basename = self::BASENAME, string $vendor = 'acme'): LicenseSDK
     {
-        $configuration = LicenseSDK::configure($basename, $id, self::STORE_URL, $vendor, self::key('store-public.pem'), $overrides);
+        $configuration = LicenseSDK::configure($basename, self::STORE_URL, $vendor, self::key('store-public.pem'), $overrides);
         $sdk = new LicenseSDK($basename, $configuration['product'], $this->options, $this->transients, $this->http, $this->env, $this->hooks);
 
         return $sdk->apply($configuration);
@@ -61,7 +60,8 @@ abstract class SdkTestCase extends TestCase
 
     /**
      * Sign like the ESL server's LicenseSigner: RSA-SHA256 over
-     * license_status|expires_at|instance_id|product_slug, base64-encoded.
+     * license_status|expires_at|instance_id|product_slug|is_activated
+     * (is_activated "1" only for boolean true), base64-encoded.
      */
     protected static function sign(array $payload, string $private_key = 'store-private.pem'): string
     {
@@ -70,6 +70,7 @@ abstract class SdkTestCase extends TestCase
             (string) ($payload['expires_at'] ?? ''),
             (string) ($payload['instance_id'] ?? ''),
             (string) ($payload['product_slug'] ?? ''),
+            true === ($payload['is_activated'] ?? null) ? '1' : '0',
         ]);
         openssl_sign($canonical, $signature, openssl_pkey_get_private(self::key($private_key)), OPENSSL_ALGO_SHA256);
 
@@ -89,6 +90,7 @@ abstract class SdkTestCase extends TestCase
             'expires_at'     => self::EXPIRES_AT,
             'instance_id'    => self::INSTANCE_ID,
             'product_slug'   => self::SLUG,
+            'is_activated'   => true,
         ];
 
         return [

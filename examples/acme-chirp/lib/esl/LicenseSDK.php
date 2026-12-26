@@ -5,12 +5,12 @@
  *
  * Registration, configuration and the licensing lifecycle.
  *
- * Ported from the Easy Software License plugin's client (ESL 0.39.0), which
+ * Ported from the Easy Software License plugin's client (matches ESL 0.64.0), which
  * remains the reference implementation.
  */
 
 /*
- * The namespace is internal. Each release has its own (ESL\SDK\V0_3_0 for 0.3.0)
+ * The namespace is internal. Each release has its own (ESL\SDK\V0_4_0 for 0.4.0)
  * and `esl-sdk install` replaces it with a plugin-specific one, so plugins that
  * bundle different SDK copies never share a class name. Plugins load the SDK
  * through init.php and never reference this namespace.
@@ -39,9 +39,26 @@ class LicenseSDK
     public const API_NAMESPACE = 'esl/v1';
 
     /**
-     * SDK release. The release namespace (ESL\SDK\V0_3_0) must match it.
+     * SDK release. The release namespace (ESL\SDK\V0_4_0) must match it.
      */
-    public const SDK_VERSION = '0.3.0';
+    public const SDK_VERSION = '0.4.0';
+
+    /**
+     * Prefix of the callback route id: md5(ROUTE_PREFIX . product_slug).
+     * Must equal the store's LicenseServer\PingbackHelper::buildRouteId().
+     */
+    public const ROUTE_PREFIX = 'esl-route|';
+
+    /**
+     * Store endpoints that call this site's domain-check route (ping) before
+     * they answer, for a product in domain verification mode. post() stores
+     * the pingback credential for exactly these requests, so no caller has
+     * to. Kept equal to the store's endpoints by the reference tests.
+     */
+    public const DOMAIN_CHECKED_ENDPOINTS = ['/license/activate', '/license/check', '/license/deactivate', '/package/authorize'];
+
+    /** Upper bound on how long the pingback credential can outlive a request that never returns (seconds). */
+    public const PINGBACK_TTL = 300;
 
     // -------------------------------------------------------------------------
     // Phase 1: Error resolution maps
@@ -285,12 +302,11 @@ class LicenseSDK
         );
 
         // Build unique identifiers only after required configuration is valid.
-        $transient_hash = md5($plugin_basename . (string) $this->product['id']);
-        $update_hash    = md5($plugin_basename . (string) $this->product['slug']);
-        $this->transient = $this->transient_key . $transient_hash;
-        $this->cache_transient_key = '_esl_cache_' . $update_hash;
+        $product_hash    = md5($plugin_basename . (string) $this->product['slug']);
+        $this->transient = $this->transient_key . $product_hash;
+        $this->cache_transient_key = '_esl_cache_' . $product_hash;
 
-        $this->route_id = md5((string) $this->product['slug'] . (int) $this->product['id']);
+        $this->route_id = self::route_id_for((string) $this->product['slug']);
 
         $vendor       = $this->env->sanitizeKey((string) $this->product['vendor']);
         $product_slug = $this->env->sanitizeKey((string) $this->product['slug']);
@@ -316,7 +332,7 @@ class LicenseSDK
      * Register a plugin with the license SDK — opinionated one-call setup.
      *
      * This is the recommended entry point for the vast majority of plugins.
-     * It derives every configuration value it can from the five required inputs
+     * It derives every configuration value it can from the four required inputs
      * and makes sensible decisions for everything else so plugin authors do not
      * have to think about them.
      *
@@ -327,8 +343,6 @@ class LicenseSDK
      *                                              constant: define('WP_CHIRP_BASENAME', plugin_basename(__FILE__))
      *                                              The basename is used for hook registration and update checks —
      *                                              passing a raw file path will break both.
-     * @param int                       $id         Internal ESL product ID (esldb_products.id),
-     *                                              shown in the ESL Products admin.
      * @param string                    $store_url  The store's base URL, e.g. 'https://store.example.com'.
      *                                              Must match the Update URI header hostname in the plugin file.
      * @param string                    $vendor     Vendor slug, e.g. 'acmeco'. Scopes the shared instance_id
@@ -343,16 +357,17 @@ class LicenseSDK
      * @param array $overrides Escape hatch for non-default behaviour. All keys are optional.
      *
      *   Product config overrides (passed through to LicenseSDK::init()):
-     *     'slug'        string        Override the derived product slug.
+     *     'slug'        string        Override the derived product slug. The slug names the
+     *                                 product on the store and must equal its slug in ESL.
      *     'name'        string        Override the plugin display name.
      *     'option_key'  string        Override the wp_options key for license storage.
      *     'text_domain' string        Override the translation text domain.
      *     'account_url' string|null   Override the customer account page URL.
-     *                                 Defaults to {store_url}/account/.
+     *                                 Defaults to the store's licence portal,
+     *                                 {store_url}/esl-account/licenses/.
      *                                 Pass null to suppress the help link entirely.
-     *     'support_url' string|null   Override the support page URL.
-     *                                 Defaults to {store_url}/support/.
-     *                                 Pass null to suppress the help link entirely.
+     *     'support_url' string|null   A support page URL. No default: the link
+     *                                 appears only when one is given.
      *     'update_uri'  string|null   Literal Update URI from the plugin header when
      *                                 its hostname differs from store_url.
      *
@@ -399,14 +414,13 @@ class LicenseSDK
      */
     public static function register(
         string $basename,
-        int $id,
         string $store_url,
         string $vendor,
         string $public_key,
         ?LicensePage $page = null,
         array $overrides = []
     ): self {
-        $configuration = self::configure($basename, $id, $store_url, $vendor, $public_key, $overrides);
+        $configuration = self::configure($basename, $store_url, $vendor, $public_key, $overrides);
 
         $sdk = new self($basename, $configuration['product']);
         $sdk->apply($configuration);
@@ -424,19 +438,24 @@ class LicenseSDK
      * Derive the full configuration register() applies. Pure: no WordPress state.
      *
      * Same derivation as ESL's LicenseSDK::register(): slug from the basename,
-     * option key {vendor}_{slug}_license, text domain = slug, help links under
-     * the store URL, admin notices on and heartbeat off unless overridden.
+     * option key {vendor}_{slug}_license, text domain = slug, the account link
+     * to the store's licence portal and no support link, admin notices on and
+     * heartbeat off unless overridden. Products are named by slug only: an
+     * id override is refused.
      *
      * @return array{product: array, option_key: string, cache_ttl: int, admin_notices: false|array, heartbeat: bool}
      */
     public static function configure(
         string $basename,
-        int $id,
         string $store_url,
         string $vendor,
         string $public_key,
         array $overrides = []
     ): array {
+        if (\array_key_exists('id', $overrides)) {
+            throw new InvalidArgumentException('ESL products are identified by their slug: remove the id override.');
+        }
+
         // Slug: directory name from the basename, hyphens preserved (WP convention).
         $slug = isset($overrides['slug']) ? (string) $overrides['slug'] : \dirname($basename);
 
@@ -449,10 +468,12 @@ class LicenseSDK
 
         $text_domain = isset($overrides['text_domain']) ? (string) $overrides['text_domain'] : $slug;
 
-        // Passing null explicitly suppresses a help link.
+        // account_url defaults to the store's licence portal (a fixed ESL path);
+        // null suppresses the link. support_url has no default: ESL has no
+        // fixed support page, so the link appears only when one is given.
         $store_url_trimmed = rtrim($store_url, '/');
-        $account_url = \array_key_exists('account_url', $overrides) ? $overrides['account_url'] : $store_url_trimmed . '/account/';
-        $support_url = \array_key_exists('support_url', $overrides) ? $overrides['support_url'] : $store_url_trimmed . '/support/';
+        $account_url = \array_key_exists('account_url', $overrides) ? $overrides['account_url'] : $store_url_trimmed . '/esl-account/licenses/';
+        $support_url = $overrides['support_url'] ?? null;
 
         // Admin notices: on by default; false disables, an array configures.
         $notices = $overrides['admin_notices'] ?? true;
@@ -465,7 +486,6 @@ class LicenseSDK
 
         return [
             'product' => [
-                'id'          => $id,
                 'slug'        => $slug,
                 'name'        => $name,
                 'store_url'   => $store_url,
@@ -537,19 +557,27 @@ class LicenseSDK
      * Turn a plugin's header and the developer's config into register() arguments.
      * Pure: no WordPress state.
      *
-     * Required config: product_id, vendor, public_key. The plugin name, text domain
-     * and Update URI come from the header; store_url defaults to the Update URI.
-     * Every other config key is passed to register() as an override.
+     * Required config: vendor and public_key. The product is named by its slug
+     * (the plugin folder, or the slug setting); a product_id or id setting is
+     * refused. The plugin name, text domain and Update URI come from the header;
+     * store_url defaults to the Update URI. Every other config key is passed to
+     * register() as an override.
      *
      * @param array{name?: string, text_domain?: string, update_uri?: string} $headers
      *
      * @throws InvalidArgumentException When required configuration is missing.
      *
-     * @return array{0: string, 1: int, 2: string, 3: string, 4: string, 5: null, 6: array}
+     * @return array{0: string, 1: string, 2: string, 3: string, 4: null, 5: array}
      */
     public static function from_plugin_headers(string $basename, array $headers, array $config): array
     {
-        foreach (['product_id', 'vendor', 'public_key'] as $required) {
+        foreach (['product_id', 'id'] as $removed) {
+            if (\array_key_exists($removed, $config)) {
+                throw new InvalidArgumentException(sprintf('ESL SDK: products are identified by their slug: remove the "%s" setting.', $removed));
+            }
+        }
+
+        foreach (['vendor', 'public_key'] as $required) {
             if (empty($config[$required])) {
                 throw new InvalidArgumentException(sprintf('ESL SDK: the "%s" setting is required.', $required));
             }
@@ -562,7 +590,7 @@ class LicenseSDK
             throw new InvalidArgumentException('ESL SDK: add an "Update URI" header to the plugin file, or pass "store_url".');
         }
 
-        $overrides = array_diff_key($config, array_flip(['product_id', 'vendor', 'public_key', 'store_url']));
+        $overrides = array_diff_key($config, array_flip(['vendor', 'public_key', 'store_url']));
 
         foreach (['name', 'text_domain'] as $key) {
             $value = trim((string) ($headers[$key] ?? ''));
@@ -575,7 +603,7 @@ class LicenseSDK
             $overrides['update_uri'] = $update_uri;
         }
 
-        return [$basename, (int) $config['product_id'], $store_url, (string) $config['vendor'], (string) $config['public_key'], null, $overrides];
+        return [$basename, $store_url, (string) $config['vendor'], (string) $config['public_key'], null, $overrides];
     }
 
     /**
@@ -853,8 +881,8 @@ class LicenseSDK
     /**
      * Initialize pingback endpoint for domain verification.
      *
-     * This endpoint is used by the license server during activation/deactivation
-     * to verify domain ownership. NOT for health checks.
+     * The license server calls this endpoint before it answers each request in
+     * DOMAIN_CHECKED_ENDPOINTS, to verify domain ownership. NOT for health checks.
      *
      * @return self
      */
@@ -872,7 +900,7 @@ class LicenseSDK
      * with activated licenses are still reachable and operational.
      *
      * NOTE: This is separate from the pingback endpoint used for domain
-     * verification during activation/deactivation.
+     * verification during license and package requests.
      *
      * @param bool $heartbeat_enabled Whether heartbeat endpoint is enabled.
      *
@@ -1113,60 +1141,6 @@ class LicenseSDK
     }
 
     // =========================================================================
-    // Phase 1: Pingback lifecycle helpers
-    // prepare_verification() / finish_verification() wrap the set + clear
-    // transient sequence so callers (LicensePage or future UIs) don't need to
-    // orchestrate it manually. The underlying set/get/clear methods remain
-    // public for callers that still need granular control.
-    // =========================================================================
-
-    /**
-     * Store the pingback transient and return a normalized result.
-     *
-     * Drop-in replacement for the inline guard block that was copy-pasted
-     * across LicensePage::process_activation(), process_deactivation(), and
-     * process_refresh(). Returns a normalized response array so callers can
-     * check ['success'] and queue an error notice without duplicating logic.
-     *
-     * @since 0.15.0
-     *
-     * @param string $license_key License key to store in the transient.
-     *
-     * @return array{success: bool, error: null|string}
-     */
-    public function prepare_verification(string $license_key): array
-    {
-        $hour_in_seconds = \defined('HOUR_IN_SECONDS') ? HOUR_IN_SECONDS : 3600;
-        $result          = $this->set_pingback_transient($license_key, $hour_in_seconds);
-
-        return [
-            'success' => ! empty($result['success']),
-            'error'   => empty($result['success'])
-                ? __('Could not prepare license verification. Please try again.', 'easy-software-license')
-                : null,
-        ];
-    }
-
-    /**
-     * Clear the pingback transient after a verification attempt.
-     *
-     * Should be called after activate(), deactivate(), or status() regardless
-     * of whether those calls succeeded, so the temporary license key is not
-     * left available to the public pingback route for the transient's remaining TTL.
-     *
-     * Thin wrapper around clear_pingback_transient() that exists as a named
-     * pair with prepare_verification() to make the lifecycle explicit.
-     *
-     * @since 0.15.0
-     *
-     * @return bool Whether the transient was deleted.
-     */
-    public function finish_verification(): bool
-    {
-        return $this->clear_pingback_transient();
-    }
-
-    // =========================================================================
     // Core API methods (unchanged from pre-refactor)
     // =========================================================================
 
@@ -1307,8 +1281,7 @@ class LicenseSDK
     /**
      * Refresh stored license state from the server.
      *
-     * Called during WordPress update checks. Uses the same verification
-     * lifecycle as the license page refresh. Failures leave stored data as it
+     * Called during WordPress update checks. Failures leave stored data as it
      * was; a verified "not activated" response clears it through status().
      */
     public function refresh_license_status(): void
@@ -1323,17 +1296,36 @@ class LicenseSDK
             return;
         }
 
-        $verification = $this->prepare_verification($license_key);
+        // post() stores the pingback credential for the domain check.
+        $this->status();
+    }
 
-        if ( ! $verification['success']) {
-            return;
+    /**
+     * Ask the store to authorize this site's download of the package with
+     * this checksum: the request WordPress makes through
+     * LicenseUpdater::handle_package_download() when it installs an update,
+     * including the store's domain check of this site (post() answers it).
+     *
+     * Success leaves a single-use download token on the store that expires
+     * unused after 15 minutes.
+     *
+     * @return array Normalized response; on success its data names the package URL, version, checksum and size.
+     */
+    public function authorize_package(string $checksum): array
+    {
+        $license_key = (string) ($this->product['license_key'] ?? '');
+
+        if ('' === $license_key) {
+            return ['success' => false, 'error' => 'A valid license is required to install this update.', 'code' => 'license_required', 'data' => []];
         }
 
-        try {
-            $this->status();
-        } finally {
-            $this->finish_verification();
-        }
+        return $this->post('/package/authorize', [
+            'license_key'       => $license_key,
+            'product_slug'      => (string) $this->product['slug'],
+            'instance_id'       => $this->get_instance_id(),
+            'site_url'          => $this->env->homeUrl(),
+            'expected_checksum' => $checksum,
+        ]);
     }
 
 
@@ -1640,7 +1632,7 @@ class LicenseSDK
     /**
      * Store credentials in transient for pingback verification.
      *
-     * CHANGED in v0.9.0: Now stores numeric product_id to match server's ping body.
+     * Stores the product slug, which the store's ping body names.
      *
      * @param string $license_key License key to store
      * @param int    $expiration  Expiration in seconds (default: 4 hours)
@@ -1662,23 +1654,15 @@ class LicenseSDK
             ];
         }
 
-        if (empty($this->product['id'])) {
-            return [
-                'success' => false,
-                'error'   => 'Cannot store pingback credentials: product_id is missing',
-                'data'    => [],
-            ];
-        }
-
         // Always clean up old transient.
         $this->transientStorage->delete($this->transient);
 
         $result = $this->transientStorage->set(
             $this->transient,
             [
-                'license_key' => $license_key,
-                'product_id'  => (int) $this->product['id'],
-                'instance_id' => $this->get_instance_id(),
+                'license_key'  => $license_key,
+                'product_slug' => (string) $this->product['slug'],
+                'instance_id'  => $this->get_instance_id(),
             ],
             $expiration
         );
@@ -1740,6 +1724,21 @@ class LicenseSDK
     public function get_route_id(): string
     {
         return $this->route_id;
+    }
+
+    /** This site's domain-check address, as the store calls it. */
+    public function get_ping_url(): string
+    {
+        return rtrim($this->env->homeUrl(), '/') . '/wp-json/esl-client/v1/ping/' . $this->route_id;
+    }
+
+    /**
+     * The route id of a product's callbacks: md5('esl-route|' . slug).
+     * Must equal the store's LicenseServer\PingbackHelper::buildRouteId().
+     */
+    public static function route_id_for(string $product_slug): string
+    {
+        return md5(self::ROUTE_PREFIX . $product_slug);
     }
 
     /**
@@ -2008,14 +2007,6 @@ class LicenseSDK
             'instance_id'  => $this->get_instance_id(),
             'product_slug' => $this->product['slug'],
             'site_url'     => $this->env->homeUrl(),
-
-            // Legacy fields retained for older server handlers.
-            'item_id'      => $this->product['id'],
-            'slug'         => $this->product['slug'],
-
-            // Internal ESL product ID. Current license handlers use product_slug;
-            // update discovery and package authorization send this ID separately.
-            'product_id'   => (int) $this->product['id'],
         ];
     }
 
@@ -2167,14 +2158,40 @@ class LicenseSDK
             ];
         }
 
-        $response = $this->httpClient->post($url, [
-            'timeout' => 15,
-            'headers' => [
-                'Accept'       => 'application/json',
-                'Content-Type' => 'application/json',
-            ],
-            'body' => json_encode($data),
-        ]);
+        // The store calls this site's ping route before it answers these
+        // (domain verification mode). The route answers only while the
+        // credential is stored, so it is stored for this request alone and
+        // cleared right after, whatever the outcome. Every caller gets this,
+        // so none can forget it.
+        $domain_checked = \in_array($endpoint, self::DOMAIN_CHECKED_ENDPOINTS, true);
+
+        if ($domain_checked) {
+            $stored = $this->set_pingback_transient((string) ($data['license_key'] ?? ''), self::PINGBACK_TTL);
+
+            if (empty($stored['success'])) {
+                return [
+                    'success' => false,
+                    'error'   => 'Could not prepare license verification. Please try again.',
+                    'code'    => 'verification_unavailable',
+                    'data'    => [],
+                ];
+            }
+        }
+
+        try {
+            $response = $this->httpClient->post($url, [
+                'timeout' => 15,
+                'headers' => [
+                    'Accept'       => 'application/json',
+                    'Content-Type' => 'application/json',
+                ],
+                'body' => json_encode($data),
+            ]);
+        } finally {
+            if ($domain_checked) {
+                $this->clear_pingback_transient();
+            }
+        }
 
         if ($response['is_error']) {
             return [
@@ -2253,8 +2270,8 @@ class LicenseSDK
             throw new InvalidArgumentException('A non-empty plugin basename is required.');
         }
 
-        if ( ! \array_key_exists('id', $product) || ! \is_int($product['id']) || $product['id'] <= 0) {
-            throw new InvalidArgumentException('A positive integer ESL product id is required.');
+        if (\array_key_exists('id', $product)) {
+            throw new InvalidArgumentException('ESL products are identified by their slug: remove the id setting.');
         }
 
         $slug = $product['slug'] ?? null;

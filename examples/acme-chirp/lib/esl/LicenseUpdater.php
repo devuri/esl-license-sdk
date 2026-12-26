@@ -5,7 +5,7 @@
  *
  * Update checks, the "View details" modal and authorized package downloads.
  *
- * Ported from the Easy Software License plugin's client (ESL 0.39.0), which
+ * Ported from the Easy Software License plugin's client (matches ESL 0.64.0), which
  * remains the reference implementation.
  */
 
@@ -225,13 +225,7 @@ final class LicenseUpdater
         }
 
         try {
-            $authorization = $this->sdk->post('/package/authorize', [
-                'license_key'       => $license_key,
-                'product_slug'      => $product_slug,
-                'instance_id'       => $this->sdk->get_instance_id(),
-                'site_url'          => $this->env->homeUrl(),
-                'expected_checksum' => $checksum,
-            ]);
+            $authorization = $this->sdk->authorize_package($checksum);
 
             if ( ! $authorization['success']) {
                 return new WP_Error(

@@ -6,8 +6,8 @@ namespace ESL\SDK\Tests\Unit;
 
 use ESL\SDK\Tests\Support\Isolation;
 use ESL\SDK\Tests\Support\SdkTestCase;
-use ESL\SDK\V0_2_0\BundledPublicKeys;
-use ESL\SDK\V0_2_0\LicenseSDK;
+use ESL\SDK\V0_4_0\BundledPublicKeys;
+use ESL\SDK\V0_4_0\LicenseSDK;
 use InvalidArgumentException;
 use PHPUnit\Framework\Attributes\DataProvider;
 
@@ -42,7 +42,7 @@ final class BundledPublicKeysTest extends SdkTestCase
 
     private static function config(array $settings): array
     {
-        return ['product_id' => 42, 'vendor' => 'acme'] + $settings;
+        return ['vendor' => 'acme'] + $settings;
     }
 
     // ── Resolution ────────────────────────────────────────────────────────
@@ -51,7 +51,7 @@ final class BundledPublicKeysTest extends SdkTestCase
     {
         $config = BundledPublicKeys::resolve(self::config(['public_key_id' => 'esl_pk_001', 'heartbeat' => true]), $this->dir);
 
-        $this->assertSame(['product_id' => 42, 'vendor' => 'acme', 'heartbeat' => true, 'public_key' => self::key('store-public.pem')], $config);
+        $this->assertSame(['vendor' => 'acme', 'heartbeat' => true, 'public_key' => self::key('store-public.pem')], $config);
         $this->assertArrayNotHasKey('public_key_id', $config, 'public_key_id is not passed downstream');
     }
 
@@ -88,7 +88,7 @@ final class BundledPublicKeysTest extends SdkTestCase
         foreach (['by id' => ['public_key_id' => 'esl_pk_001'], 'by pem' => ['public_key' => self::key('store-public.pem')]] as $how => $setting) {
             parent::setUp(); // fresh doubles for each way of configuring the key
             $args = LicenseSDK::from_plugin_headers(self::BASENAME, self::HEADERS, BundledPublicKeys::resolve(self::config($setting), $this->dir));
-            $configuration = LicenseSDK::configure($args[0], $args[1], $args[2], $args[3], $args[4], $args[6]);
+            $configuration = LicenseSDK::configure($args[0], $args[1], $args[2], $args[3], $args[5]);
             $sdk = (new LicenseSDK(self::BASENAME, $configuration['product'], $this->options, $this->transients, $this->http, $this->env, $this->hooks))->apply($configuration);
 
             $results[$how] = [$this->activate($sdk), $sdk->is_license_valid(), $this->options->get('acme_acme_chirp_license')];
@@ -101,7 +101,7 @@ final class BundledPublicKeysTest extends SdkTestCase
     public function testAnotherBundledKeyDoesNotVerifyTheStoresLicenses(): void
     {
         $args = LicenseSDK::from_plugin_headers(self::BASENAME, self::HEADERS, BundledPublicKeys::resolve(self::config(['public_key_id' => 'esl_pk_002']), $this->dir));
-        $configuration = LicenseSDK::configure($args[0], $args[1], $args[2], $args[3], $args[4], $args[6]);
+        $configuration = LicenseSDK::configure($args[0], $args[1], $args[2], $args[3], $args[5]);
         $sdk = (new LicenseSDK(self::BASENAME, $configuration['product'], $this->options, $this->transients, $this->http, $this->env, $this->hooks))->apply($configuration);
 
         $this->activate($sdk);
@@ -337,7 +337,7 @@ final class BundledPublicKeysTest extends SdkTestCase
 
             $this->assertSame($pem, BundledPublicKeys::get($id, ESL_SDK_ROOT . '/lib/esl'), "{$id} resolves to its file");
             $this->assertSame(
-                ['product_id' => 42, 'vendor' => 'acme', 'public_key' => $pem],
+                ['vendor' => 'acme', 'public_key' => $pem],
                 BundledPublicKeys::resolve(self::config(['public_key_id' => $id]), ESL_SDK_ROOT . '/lib/esl'),
                 "{$id} resolves as the PEM would be supplied"
             );

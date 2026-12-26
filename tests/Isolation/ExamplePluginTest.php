@@ -65,6 +65,6 @@ final class ExamplePluginTest extends TestCase
         $this->assertSame('Acme\\Chirp\\EslSdk_' . substr(hash('sha256', 'acme/chirp'), 0, 12) . '\\LicenseSDK', $report['plugins']['acme-chirp']['class']);
         $this->assertSame([], $report['wrong'], 'no integration warnings');
         $this->assertSame(['acme_chirp'], $report['shortcodes']);
-        $this->assertSame(['esl-client/v1/ping/' . md5('acme-chirp42')], $report['routes']);
+        $this->assertSame(['esl-client/v1/ping/' . md5('esl-route|acme-chirp')], $report['routes']);
     }
 }

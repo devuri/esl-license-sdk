@@ -15,7 +15,7 @@ final class StorageTest extends SdkTestCase
 {
     private function eslState(): array
     {
-        return json_decode((string) file_get_contents(ESL_SDK_FIXTURES . '/esl-0.39.0-activated-options.json'), true)['options'];
+        return json_decode((string) file_get_contents(ESL_SDK_FIXTURES . '/esl-activated-options.json'), true)['options'];
     }
 
     public function testALicenseStoredByEslsClientIsValidWithoutReactivation(): void
@@ -76,9 +76,9 @@ final class StorageTest extends SdkTestCase
     {
         $this->options = new InMemoryOptionStorage();
 
-        $first  = $this->sdk([], 'first/first.php', 1);
-        $second = $this->sdk([], 'second/second.php', 2);
-        $other  = $this->sdk([], 'third/third.php', 3, 'other-vendor');
+        $first  = $this->sdk([], 'first/first.php');
+        $second = $this->sdk([], 'second/second.php');
+        $other  = $this->sdk([], 'third/third.php', 'other-vendor');
 
         $this->assertSame($first->get_instance_id(), $second->get_instance_id());
         $this->assertNotSame($first->get_instance_id(), $other->get_instance_id());
@@ -86,8 +86,8 @@ final class StorageTest extends SdkTestCase
 
     public function testEachPluginStoresItsOwnLicense(): void
     {
-        $first  = $this->sdk([], 'first/first.php', 1);
-        $second = $this->sdk([], 'second/second.php', 2);
+        $first  = $this->sdk([], 'first/first.php');
+        $second = $this->sdk([], 'second/second.php');
 
         $first->save_license_data(['license_key' => 'FIRST']);
 

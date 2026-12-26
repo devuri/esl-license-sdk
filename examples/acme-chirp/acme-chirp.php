@@ -26,8 +26,9 @@ PEM;
 
 $esl = require __DIR__ . '/lib/esl/init.php';
 
+// The product is named by its slug, this plugin's folder (acme-chirp), which
+// must equal the product's slug in ESL. Pass 'slug' if they differ.
 $license = $esl->register(__FILE__, [
-    'product_id' => 42,
     'vendor'     => 'acme',
     'public_key' => STORE_PUBLIC_KEY,
 ]);

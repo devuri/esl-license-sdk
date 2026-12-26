@@ -5,8 +5,8 @@ declare(strict_types=1);
 namespace ESL\SDK\Tests\Unit;
 
 use ESL\SDK\Tests\Support\SdkTestCase;
-use ESL\SDK\V0_2_0\LicensePage;
-use ESL\SDK\V0_2_0\LicenseSDK;
+use ESL\SDK\V0_4_0\LicensePage;
+use ESL\SDK\V0_4_0\LicenseSDK;
 use WordPressStub;
 
 /**
@@ -46,7 +46,7 @@ final class LicensePageTest extends SdkTestCase
     private function registerPlugins(): void
     {
         $this->chirp = $this->sdk();
-        $this->seo   = $this->sdk([], 'acme-seo/acme-seo.php', 43);
+        $this->seo   = $this->sdk([], 'acme-seo/acme-seo.php');
 
         $this->pages = ['chirp' => new LicensePage(), 'seo' => new LicensePage()];
         $this->pages['chirp']->set_sdk($this->chirp);

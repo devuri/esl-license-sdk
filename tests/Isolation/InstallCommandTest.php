@@ -58,7 +58,7 @@ final class InstallCommandTest extends TestCase
         $namespace = 'Acme\\ChirpPro\\EslSdk_' . self::derived('acme/chirp-pro');
 
         $this->assertSame(0, $code, $output);
-        $this->assertStringContainsString('installed ESL SDK 0.2.0', $output);
+        $this->assertStringContainsString('installed ESL SDK 0.4.0', $output);
         $this->assertStringContainsString($namespace, $output, 'namespace derived from composer.json');
 
         $source = Isolation::sdkFiles(ESL_SDK_ROOT . '/lib/esl');
@@ -66,7 +66,7 @@ final class InstallCommandTest extends TestCase
         $this->assertSame(['keys'], array_values(array_map('basename', array_filter(glob($this->plugin . '/lib/esl/*') ?: [], 'is_dir'))), 'keys is the only subdirectory');
         foreach ($source as $path) {
             $this->assertSame(
-                str_replace('namespace ESL\\SDK\\V0_2_0;', 'namespace ' . $namespace . ';', (string) file_get_contents(ESL_SDK_ROOT . '/lib/esl/' . $path)),
+                str_replace('namespace ESL\\SDK\\V0_4_0;', 'namespace ' . $namespace . ';', (string) file_get_contents(ESL_SDK_ROOT . '/lib/esl/' . $path)),
                 (string) file_get_contents($this->plugin . '/lib/esl/' . $path),
                 $path . ' differs only in its namespace'
             );
